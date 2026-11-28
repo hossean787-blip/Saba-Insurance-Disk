@@ -96,6 +96,19 @@ PY
   return 1
 }
 
+collect_diagnostics() {
+  local prefix="${1:-failure}"
+  adb shell dumpsys activity activities > "ui-artifacts/${prefix}-activity-state.txt" 2>&1 || true
+  adb shell dumpsys activity lastanr > "ui-artifacts/${prefix}-last-anr.txt" 2>&1 || true
+  adb shell dumpsys activity processes > "ui-artifacts/${prefix}-process-state.txt" 2>&1 || true
+  adb shell dumpsys cpuinfo > "ui-artifacts/${prefix}-cpuinfo.txt" 2>&1 || true
+  adb shell dumpsys meminfo "$PACKAGE" > "ui-artifacts/${prefix}-app-meminfo.txt" 2>&1 || true
+  adb shell dumpsys gfxinfo "$PACKAGE" > "ui-artifacts/${prefix}-gfxinfo.txt" 2>&1 || true
+  adb logcat -b all -d -v threadtime > "ui-artifacts/${prefix}-full-logcat.txt" 2>&1 || true
+  grep -Ei 'ANR in|am_anr|not responding|Input dispatching timed out|FATAL EXCEPTION|Process: ir.saba.insurancedisk|ColorBuffer|invalid color buffer' "ui-artifacts/${prefix}-full-logcat.txt" > "ui-artifacts/${prefix}-anr-crash-summary.txt" 2>&1 || true
+  adb exec-out screencap -p > "ui-artifacts/${prefix}-screen.png" 2>/dev/null || true
+}
+
 tap_tab() {
   local name="$1"
   local expected="$2"
@@ -151,6 +164,7 @@ PY
   done
   if [ -z "$coordinates" ]; then
     echo "FAIL: Could not locate navigation tab after SystemUI recovery attempts: $name" >&2
+    collect_diagnostics "navigation-${name//[^[:alnum:]]/_}"
     return 1
   fi
   adb shell input tap $coordinates
