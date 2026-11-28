@@ -55,7 +55,11 @@ internal object MonthlyInsuranceRules {
         return BigInteger.valueOf(base)
             .multiply(BigInteger.valueOf(bps.toLong()))
             .add(BigInteger.valueOf(5000L))
-            .divide(BigInteger.valueOf(10000L)).longValueExact()
+            .divide(BigInteger.valueOf(10000L)).also { rounded ->
+                require(rounded <= BigInteger.valueOf(Long.MAX_VALUE)) {
+                    "مبلغ حق بیمه از محدوده عددی قابل ذخیره خارج است"
+                }
+            }.toLong()
     }
     fun validateRates(insured:Int,employer:Int,unemployment:Int):Boolean =
         insured in 0..10000 && employer in 0..10000 &&
