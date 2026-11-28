@@ -16,6 +16,8 @@ jobs:
         api: [28, 34]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
     permissions:
       contents: read
     steps:
@@ -44,6 +46,12 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug app
         run: gradle --no-daemon :app:assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SURA-UI-${{ matrix.api }}-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
       - name: Run emulator and assert screen navigation
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -51,8 +59,8 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_2
-          disable-animations: false
-          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 1536
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 2048
           script: bash .github/scripts/sura-ui-smoke.sh
       - name: Upload screenshots and diagnostics
         if: always()
