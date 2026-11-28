@@ -42,6 +42,32 @@ verify_screen() {
     rm -f /tmp/sura-window.xml
     adb shell uiautomator dump /sdcard/sura-window.xml >/dev/null 2>&1 || true
     adb pull /sdcard/sura-window.xml /tmp/sura-window.xml >/dev/null 2>&1 || true
+
+    # Recover from the Android emulator's transient System UI ANR dialog.
+    # Choosing "Wait" preserves the app task; "Close app" would invalidate the test.
+    local wait_coordinates
+    wait_coordinates=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    root=ET.parse("/tmp/sura-window.xml").getroot()
+    for node in root.iter("node"):
+        text=node.attrib.get("text","").strip().lower()
+        if text == "wait":
+            x1,y1,x2,y2=map(int,re.findall(r"\\d+",node.attrib["bounds"]))
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+except Exception:
+    pass
+PY
+)
+    if [ -n "$wait_coordinates" ]; then
+      echo "WARN: System UI ANR dialog detected; selecting Wait and retrying screen assertion"
+      adb shell input tap $wait_coordinates || true
+      sleep 8
+      attempts=$((attempts+1))
+      continue
+    fi
+
     if python3 - "$expected" <<'PY'
 import sys,xml.etree.ElementTree as ET
 expected=sys.argv[1]
@@ -62,20 +88,10 @@ PY
   cp /tmp/sura-window.xml ui-artifacts/failed-screen-hierarchy.xml 2>/dev/null || true
   adb exec-out screencap -p > ui-artifacts/failed-screen.png 2>/dev/null || true
   adb shell dumpsys activity activities > ui-artifacts/failed-activity-state.txt 2>&1 || true
-  adb logcat -d -s AndroidRuntime:E ActivityManager:E > ui-artifacts/failed-android-log.txt 2>&1 || true
-  python3 - <<'PY' || true
-from pathlib import Path
-import xml.etree.ElementTree as ET
-p=Path("ui-artifacts/failed-screen-hierarchy.xml")
-if p.exists():
-    try:
-        root=ET.parse(p).getroot()
-        print("Visible UI texts:",[n.attrib.get("text") for n in root.iter("node") if n.attrib.get("text")][:30])
-    except Exception as e:
-        print("UI hierarchy parse error:",e)
-else:
-    print("No UI hierarchy could be retrieved")
-PY
+  adb shell dumpsys window > ui-artifacts/failed-window-state.txt 2>&1 || true
+  adb shell dumpsys activity processes > ui-artifacts/failed-process-state.txt 2>&1 || true
+  adb logcat -b all -d -v time > ui-artifacts/failed-full-logcat.txt 2>&1 || true
+  grep -Ei 'ANR in|not responding|Input dispatching timed out|FATAL EXCEPTION|Process: ir.saba.insurancedisk' ui-artifacts/failed-full-logcat.txt > ui-artifacts/failed-anr-crash-summary.txt 2>&1 || true
   adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
   return 1
 }
