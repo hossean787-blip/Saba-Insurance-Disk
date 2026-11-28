@@ -144,6 +144,9 @@ class InsuranceListActivity : Activity() {
         toolbar(
             Triple("ورود به ریزکارکرد","☷",{openWorkDetail()})
         )
+        toolbar(
+            Triple("کپی لیست و ریزکارکرد","⧉",{copyPreviousList()})
+        )
         val searchBox=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_RTL
             gravity=Gravity.CENTER_VERTICAL
@@ -611,6 +614,101 @@ class InsuranceListActivity : Activity() {
                 12f,Color.rgb(166,55,45)))
         }
     }
+    private fun copyPreviousList(){
+        if(!editing || selectedId!=null){
+            msg("برای کپی، ابتدا «جدید» را بزنید و کارگاه، سال و ماه مقصد را مشخص کنید")
+            return
+        }
+        val workshop=workshops.getOrNull(workshopField.selectedItemPosition-1)
+        val shortYear=EmployeeRules.normalizeDigits(yearField.text.toString().trim()).toIntOrNull()
+        val month=monthField.selectedItemPosition
+        if(workshop==null || shortYear==null || shortYear !in 0..99 || month !in 1..12){
+            msg("ابتدا کارگاه، سال و ماه مقصد را مشخص کنید")
+            return
+        }
+        val year=1400+shortYear
+        val targetDays=WorkDetailRules.maxDays(month,year)
+        val db=store.writableDatabase
+        if(db.rawQuery(
+            "SELECT 1 FROM insurance_lists WHERE workshop_id=? AND year=? AND month=? LIMIT 1",
+            arrayOf(workshop.id.toString(),year.toString(),month.toString())
+        ).use{it.moveToFirst()}){
+            msg("برای این ماه قبلاً لیست ثبت شده است")
+            return
+        }
+        data class Previous(
+            val id:Long,val contractRow:String,val insured:Int,val employer:Int,
+            val unemployment:Int,val confirmed:Int,val relief:Long,val reference:String
+        )
+        val previous=db.rawQuery(
+            """SELECT id,contract_row,insured_rate_bps,employer_rate_bps,
+                      unemployment_rate_bps,rates_confirmed,employer_relief_amount,
+                      employer_relief_reference
+               FROM insurance_lists
+               WHERE workshop_id=? AND (year<? OR (year=? AND month<?))
+               ORDER BY year DESC,month DESC,id DESC LIMIT 1""",
+            arrayOf(workshop.id.toString(),year.toString(),year.toString(),month.toString())
+        ).use{c->
+            if(!c.moveToFirst())null else Previous(
+                c.getLong(0),c.getString(1) ?: "",c.getInt(2),c.getInt(3),
+                c.getInt(4),c.getInt(5),c.getLong(6),c.getString(7) ?: ""
+            )
+        }
+        if(previous==null){
+            msg("برای این کارگاه، لیست ماهانه قبلی پیدا نشد")
+            return
+        }
+        val tooManyDays=db.rawQuery(
+            "SELECT COUNT(*) FROM insurance_list_items WHERE list_id=? AND days>?",
+            arrayOf(previous.id.toString(),targetDays.toString())
+        ).use{c->if(c.moveToFirst())c.getInt(0) else 0}
+        try{
+            db.beginTransaction()
+            val nextNumber=db.rawQuery(
+                "SELECT COALESCE(MAX(list_number),0)+1 FROM insurance_lists WHERE workshop_id=? AND year=?",
+                arrayOf(workshop.id.toString(),year.toString())
+            ).use{c->c.moveToFirst();c.getInt(0)}
+            if(nextNumber>99)throw IllegalStateException("شماره لیست از ۹۹ بیشتر می‌شود")
+            val values=ContentValues().apply{
+                put("workshop_id",workshop.id);put("year",year);put("month",month)
+                put("list_number",nextNumber);put("contract_row",previous.contractRow)
+                put("insured_rate_bps",previous.insured);put("employer_rate_bps",previous.employer)
+                put("unemployment_rate_bps",previous.unemployment)
+                put("rates_confirmed",previous.confirmed);put("employer_relief_amount",previous.relief)
+                put("employer_relief_reference",previous.reference)
+            }
+            val newId=db.insertOrThrow("insurance_lists",null,values)
+            db.execSQL(
+                """INSERT INTO insurance_list_items(
+                       list_id,employee_id,days,daily_wage,benefits,seniority_daily,
+                       marital_allowance,non_subject_benefits,work_detail_completed,
+                       hardship_eligible,work_start_date,work_leave_date,
+                       subject_nonrecurring_benefits)
+                   SELECT ?,employee_id,MIN(days,?),daily_wage,
+                       CASE WHEN benefits>0 THEN (52000000 * MIN(days,?)) / ? ELSE 0 END,
+                       seniority_daily,
+                       CASE WHEN marital_allowance>0 THEN (5000000 * MIN(days,?)) / ? ELSE 0 END,
+                       non_subject_benefits,work_detail_completed,hardship_eligible,
+                       work_start_date,work_leave_date,subject_nonrecurring_benefits
+                   FROM insurance_list_items WHERE list_id=? ORDER BY id""",
+                arrayOf(newId,targetDays,targetDays,targetDays,targetDays,targetDays,previous.id)
+            )
+            db.setTransactionSuccessful()
+            db.endTransaction()
+            selectedId=newId
+            query=""
+            searchField.setText("")
+            loadSelected()
+            refreshRows()
+            msg(if(tooManyDays>0)
+                "لیست و ریزکارکرد کپی شد؛ روزهای بیش از سقف ماه مقصد به سقف مجاز کاهش یافت"
+                else "لیست و تمام ریزکارکردها کپی شدند")
+        }catch(ex:Exception){
+            if(db.inTransaction())db.endTransaction()
+            msg("کپی انجام نشد: \u0024{ex.message ?: "خطای پایگاه داده"}")
+        }
+    }
+
     private fun save(){
         if(!editing){msg("ابتدا «جدید» یا «ویرایش» را بزنید");return}
         val workshop=workshops.getOrNull(workshopField.selectedItemPosition-1)
