@@ -53,7 +53,7 @@ try:
     for node in root.iter("node"):
         text=node.attrib.get("text","").strip().lower()
         if text == "wait":
-            x1,y1,x2,y2=map(int,re.findall(r"\\d+",node.attrib["bounds"]))
+            x1,y1,x2,y2=map(int,re.findall(r"\d+",node.attrib["bounds"]))
             print((x1+x2)//2,(y1+y2)//2)
             break
 except Exception:
