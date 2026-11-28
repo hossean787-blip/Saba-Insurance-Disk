@@ -16,7 +16,7 @@ class MainActivity : Activity() {
     private var dashboardShownOnce=false
     private val navy = Color.rgb(14,25,45)
 
-    class Store(activity: Activity): SQLiteOpenHelper(activity,"insurance.db",null,9) {
+    class Store(activity: Activity): SQLiteOpenHelper(activity,"insurance.db",null,10) {
         private fun addPayrollV6(db:SQLiteDatabase){
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN seniority_daily INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN marital_allowance INTEGER NOT NULL DEFAULT 0")
@@ -39,6 +39,11 @@ class MainActivity : Activity() {
         }
         private fun addPayrollV9(db:SQLiteDatabase){
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN hardship_eligible INTEGER NOT NULL DEFAULT 0")
+        }
+        private fun addWorkDetailV10(db:SQLiteDatabase){
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN work_start_date TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN work_leave_date TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN subject_nonrecurring_benefits INTEGER NOT NULL DEFAULT 0")
         }
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE workshops (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT NOT NULL, contract_row TEXT NOT NULL DEFAULT '000', employer TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', insurance_rate REAL NOT NULL DEFAULT 0)")
@@ -71,6 +76,7 @@ class MainActivity : Activity() {
             if(oldVersion<7)addPayrollV7(db)
             if(oldVersion<8)addMonthlyListV8(db)
             if(oldVersion<9)addPayrollV9(db)
+            if(oldVersion<10)addWorkDetailV10(db)
         }
     }
 
