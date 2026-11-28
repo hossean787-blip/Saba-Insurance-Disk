@@ -8,4 +8,7 @@
         <item name="android:windowBackground">#F2F9FF</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+
+    <!-- Compatibility alias for legacy theme references in the app resources. -->
+    <style name="Theme" parent="@style/Theme.Sura" />
 </resources>
