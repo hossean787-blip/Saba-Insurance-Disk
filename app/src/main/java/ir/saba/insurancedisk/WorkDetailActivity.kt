@@ -294,11 +294,11 @@ class WorkDetailActivity : Activity() {
         editor.addView(formRow,LinearLayout.LayoutParams(-1,-2).apply {
             bottomMargin=dp(10)
         })
-        editor.addView(frame("سایر مزایای مشمول ماهانه (ریال) *",benefitField),
+        editor.addView(frame("مزایای ماهانه مشمول (۵۲٬۰۰۰٬۰۰۰ ریال برای ماه کامل)",benefitField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
         editor.addView(frame("پایه سنوات روزانه (ریال)",seniorityField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
-        editor.addView(frame("حق تأهل ماهانه (ریال)",maritalField),
+        editor.addView(frame("حق تأهل (۵٬۰۰۰٬۰۰۰ ریال برای ماه کامل)",maritalField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
         editor.addView(frame("مزایای ماهانه مشمول (غیرمستمر) ریال",subjectNonrecurringField),LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         editor.addView(frame("مزایای غیرمشمول (ریال)",nonSubjectField),
@@ -315,7 +315,7 @@ class WorkDetailActivity : Activity() {
             bottomMargin=dp(8)
         })
         editor.addView(label(
-            "راهنمای ۱۴۰۵: پایه سنوات روزانه ۱۶۶٬۶۶۷ ریال برای افراد واجد شرایط؛ حق تأهل ماهانه ۵٬۰۰۰٬۰۰۰ ریال. مبالغ مطابق وضعیت فرد وارد شود.",
+            "مزایای ماهانه مشمول و حق تأهل با واردکردن روزکارکرد، متناسب با تعداد روزهای همان ماه (۳۰ یا ۳۱ روز و اسفند) محاسبه می‌شوند. برای فرد غیرمشمول، مبلغ مربوط را صفر کنید.",
             11.5f,muted).apply{setPadding(dp(6),0,dp(6),dp(13))})
         preview=label("جمع دستمزد و مزایا: —",14f,blue).apply {
             setTypeface(null,Typeface.BOLD)
@@ -341,6 +341,11 @@ class WorkDetailActivity : Activity() {
             override fun afterTextChanged(s:Editable?){updatePreview()}
         }
         daysField.addTextChangedListener(watcher)
+        daysField.addTextChangedListener(object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
+            override fun afterTextChanged(s:Editable?){updateMonthlyAllowances()}
+        })
         wageField.addTextChangedListener(watcher)
         benefitField.addTextChangedListener(watcher)
         seniorityField.addTextChangedListener(watcher)
@@ -446,9 +451,9 @@ class WorkDetailActivity : Activity() {
         resetForm()
         if(employees.isEmpty()){toast("کارمند مرتبط با این کارگاه پیدا نشد");return}
         enableEdit(true,isNew=true)
-        benefitField.setText("0")
+        benefitField.setText("52000000")
         seniorityField.setText("0")
-        maritalField.setText("0")
+        maritalField.setText("5000000")
         nonSubjectField.setText("0")
         subjectNonrecurringField.setText("0")
         hardshipField.isChecked=false
@@ -487,6 +492,23 @@ class WorkDetailActivity : Activity() {
             else "ردیف انتخاب شد؛ برای تغییر مقادیر، دکمه «ویرایش» را بزنید."
         refreshRows()
     }
+    private fun updateMonthlyAllowances() {
+        if(!editing || !::daysField.isInitialized)return
+        val list=currentList() ?: return
+        val days=WorkDetailRules.parseNonnegative(daysField.text.toString())?.toInt() ?: return
+        if(days>WorkDetailRules.maxDays(list.month,list.year))return
+        val benefitEnabled=(WorkDetailRules.parseNonnegative(benefitField.text.toString()) ?: 0L)>0L
+        val maritalEnabled=(WorkDetailRules.parseNonnegative(maritalField.text.toString()) ?: 0L)>0L
+        if(benefitEnabled){
+            val value=WorkDetailRules.prorateMonthlyAmount(52_000_000L,days,list.month,list.year) ?: return
+            if(benefitField.text.toString()!=value.toString())benefitField.setText(value.toString())
+        }
+        if(maritalEnabled){
+            val value=WorkDetailRules.prorateMonthlyAmount(5_000_000L,days,list.month,list.year) ?: return
+            if(maritalField.text.toString()!=value.toString())maritalField.setText(value.toString())
+        }
+    }
+
     private fun updatePreview() {
         if(!::preview.isInitialized || !::daysField.isInitialized)return
         val d=daysField.text.toString()
