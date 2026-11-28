@@ -164,7 +164,7 @@ class EmployeeActivity : Activity() {
                 card.addView(label("${c.getString(4)} ${c.getString(3)}  •  ${c.getString(2)}",15f,blue).apply {
                     setTypeface(null,Typeface.BOLD)
                 })
-                card.addView(label("کارگاه: $assigned  |  بیمه: ${c.getString(1)}",13f,if(assigned=="بدون کارگاه")Color.rgb(166,72,23) else muted))
+                card.addView(label("کارگاه: $assigned  |  بیمه: ${c.getString(1)}",13f,if(assigned=="بدون کارگاه")SuraUi.warning else muted))
                 card.addView(label("کد ملی: ${c.getString(6)}  |  شغل: ${c.getString(5)}",12f,muted))
                 table.addView(card,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(5)})
                 count++
@@ -173,11 +173,11 @@ class EmployeeActivity : Activity() {
         if(count==0)table.addView(label("کارمندی برای نمایش وجود ندارد.",13f,muted).apply {
             gravity=Gravity.CENTER;setPadding(dp(8),dp(16),dp(8),dp(16))
         })
-        if(unassigned>0)table.addView(label("$unassigned نفر بدون کارگاه هستند؛ برای اصلاح، رکورد را انتخاب و ویرایش کنید.",13f,Color.rgb(166,72,23)))
+        if(unassigned>0)table.addView(label("$unassigned نفر بدون کارگاه هستند؛ برای اصلاح، رکورد را انتخاب و ویرایش کنید.",13f,SuraUi.warning))
         root.addView(table,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(18)})
         root.addView(label("اطلاعات پرسنل",17f,blue).apply {setTypeface(null,Typeface.BOLD);setPadding(0,0,0,dp(10))})
         workshopPicker=spinnerBox("کارگاه محل اشتغال *",listOf("انتخاب کارگاه") + workshops.map { it.second })
-        if(workshops.isEmpty()) root.addView(label("برای ثبت کارمند ابتدا کارگاه ایجاد کنید.",13f,Color.rgb(166,72,23)))
+        if(workshops.isEmpty()) root.addView(label("برای ثبت کارمند ابتدا کارگاه ایجاد کنید.",13f,SuraUi.warning))
         pair("personnel_no","شماره پرسنلی","insurance_no","شماره بیمه",false,true,true)
         pair("first_name","نام","last_name","نام خانوادگی")
         pair("father_name","نام پدر","national_id","کد ملی",false,true)
