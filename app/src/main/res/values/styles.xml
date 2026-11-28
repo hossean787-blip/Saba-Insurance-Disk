@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.Sura" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">@font/vazirmatn_regular</item>
         <item name="android:colorAccent">#087D8A</item>
         <item name="android:statusBarColor">#071F32</item>
@@ -9,6 +9,5 @@
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 
-    <!-- Compatibility alias for legacy theme references in the app resources. -->
-    <style name="Theme" parent="@style/Theme.Sura" />
+    <style name="Theme.Sura" parent="@style/Theme" />
 </resources>
