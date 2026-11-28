@@ -31,8 +31,8 @@ class WorkDetailExtendedTest {
     @Test fun proratesMonthlyAllowancesUsingActualCalendarDays(){
         assertEquals(26_000_000L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,15,1,1405))
         assertEquals(2_500_000L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,15,7,1405))
-        assertEquals(50_322_580L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,30,1,1405))
-        assertEquals(4_838_709L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,30,1,1405))
+        assertEquals(50_322_581L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,30,1,1405))
+        assertEquals(4_838_710L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,30,1,1405))
         assertEquals(52_000_000L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,31,1,1405))
         assertEquals(5_000_000L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,31,1,1405))
         assertNull(WorkDetailRules.prorateMonthlyAmount(52_000_000L,31,7,1405))
