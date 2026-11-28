@@ -49,13 +49,16 @@ internal object WorkDetailRules {
         val seniority=parseNonnegative(seniorityDaily) ?:return null
         val marital=parseNonnegative(maritalAllowance) ?:return null
         val nonSubject=parseNonnegative(nonSubjectBenefits) ?:return null
+        val nonrecurring=parseNonnegative(subjectNonrecurringBenefits) ?:return null
+        if(insuredRateBps !in 0..10000)return null
         return try{
-            val subject=Math.addExact(
-                Math.addExact(base.total,Math.multiplyExact(base.days.toLong(),seniority)),
-                marital)
+            val wageMonthly=Math.multiplyExact(base.days.toLong(),Math.addExact(base.dailyWage,seniority))
+            val allowances=Math.addExact(Math.addExact(base.benefits,marital),nonrecurring)
+            val subject=Math.addExact(wageMonthly,allowances)
             val gross=Math.addExact(subject,nonSubject)
-            ExtendedCalculation(base.days,base.dailyWage,base.benefits,
-                seniority,marital,nonSubject,subject,gross)
+            val insured=Math.multiplyExact(subject,insuredRateBps.toLong())/10000L
+            ExtendedCalculation(base.days,base.dailyWage,base.benefits,seniority,marital,
+                nonSubject,nonrecurring,wageMonthly,allowances,subject,gross,insured)
         }catch(e:ArithmeticException){null}
     }
 
