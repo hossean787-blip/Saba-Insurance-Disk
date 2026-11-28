@@ -114,7 +114,7 @@ try:
     root=ET.parse("/tmp/sura-window.xml").getroot()
     for node in root.iter("node"):
         if node.attrib.get("text","").strip().lower()=="wait":
-            x1,y1,x2,y2=map(int,re.findall(r"\\d+",node.attrib["bounds"]))
+            x1,y1,x2,y2=map(int,re.findall(r"\d+",node.attrib["bounds"]))
             print((x1+x2)//2,(y1+y2)//2)
             break
 except Exception:
