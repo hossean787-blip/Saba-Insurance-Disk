@@ -27,7 +27,12 @@ class WorkDetailActivity : Activity() {
         val maritalAllowance:Long=0L,
         val nonSubjectBenefits:Long=0L,
         val completed:Boolean=false,
-        val hardshipEligible:Boolean=false
+        val hardshipEligible:Boolean=false,
+        val startDate:String="",
+        val leaveDate:String="",
+        val subjectNonrecurring:Long=0L,
+        val jobTitle:String="",
+        val jobCode:String=""
     )
 
     private val store by lazy { MainActivity.Store(this) }
@@ -255,7 +260,7 @@ class WorkDetailActivity : Activity() {
             setPadding(dp(12),dp(12),dp(12),dp(3))
         }
         employeePicker=Spinner(this)
-        editor.addView(frame("انتخاب کارمند همین کارگاه *",employeePicker),
+        editor.addView(frame("انتخاب کارمند *",employeePicker),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(10)})
         daysField=numberInput("۰ تا ۳۱")
         wageField=numberInput("ریال")
@@ -385,8 +390,7 @@ class WorkDetailActivity : Activity() {
             val list=currentList()
             if(list!=null)store.readableDatabase.rawQuery(
                 """SELECT id,first_name,last_name,insurance_no FROM employees
-                   WHERE workshop_id=? ORDER BY last_name,first_name""",
-                arrayOf(list.workshopId.toString())
+                   ORDER BY last_name,first_name""",null
             ).use { c->
                 while(c.moveToNext())found.add(Employee(
                     c.getLong(0),"${c.getString(1)} ${c.getString(2)}",c.getString(3)
@@ -433,7 +437,7 @@ class WorkDetailActivity : Activity() {
         hardshipField.isChecked=false
         enableEdit(false)
         formStatus.text=if(employees.isEmpty())
-            "در این کارگاه کارمندی ثبت نشده است؛ ابتدا در بخش کارکنان، کارگاه فرد را انتخاب کنید."
+            "هنوز کارمندی ثبت نشده است؛ ابتدا اطلاعات فرد را در بخش کارکنان ثبت کنید."
             else "برای ثبت کارکرد جدید «جدید» و برای اصلاح یک سطر را انتخاب کنید."
         refreshRows()
     }
@@ -455,7 +459,7 @@ class WorkDetailActivity : Activity() {
         if(selectedItemId==null){toast("ابتدا یک ردیف را از جدول انتخاب کنید");return}
         val selected=selectedEmployeeId
         if(selected==null || employees.none{it.id==selected}){
-            toast("کارمند این ردیف با کارگاه لیست هماهنگ نیست؛ ابتدا داده قدیمی را بررسی کنید")
+            toast("کارمند این ردیف در فهرست کارکنان پیدا نشد")
             return
         }
         enableEdit(true,isNew=false)
@@ -474,8 +478,12 @@ class WorkDetailActivity : Activity() {
         val index=employees.indexOfFirst{it.id==item.employeeId}
         employeePicker.setSelection(index+1)
         enableEdit(false)
+        startDateField.setText(item.startDate)
+        leaveDateField.setText(item.leaveDate)
+        subjectNonrecurringField.setText(item.subjectNonrecurring.toString())
+        jobInfo.text="عنوان شغل: ${item.jobTitle}  |  کد شغل: ${item.jobCode}"
         formStatus.text=if(index<0)
-            "این ردیف متعلق به کارمند همین کارگاه نیست؛ برای حفاظت از سوابق، ویرایش آن مسدود است."
+            "کارمند این ردیف در فهرست کارکنان موجود نیست؛ اطلاعات سابقه حفظ شده است."
             else "ردیف انتخاب شد؛ برای تغییر مقادیر، دکمه «ویرایش» را بزنید."
         refreshRows()
     }
@@ -506,11 +514,10 @@ class WorkDetailActivity : Activity() {
         }
         val db=store.writableDatabase
         val valid=db.rawQuery(
-            """SELECT 1 FROM employees e JOIN insurance_lists l
-               ON l.workshop_id=e.workshop_id WHERE e.id=? AND l.id=? LIMIT 1""",
-            arrayOf(employee.id.toString(),list.id.toString())
+            "SELECT 1 FROM employees WHERE id=? LIMIT 1",
+            arrayOf(employee.id.toString())
         ).use{it.moveToFirst()}
-        if(!valid){toast("این کارمند متعلق به کارگاه لیست نیست");return}
+        if(!valid){toast("کارمند انتخاب‌شده دیگر در فهرست کارکنان وجود ندارد");return}
         val id=selectedItemId
         val duplicate=db.rawQuery(
             "SELECT 1 FROM insurance_list_items WHERE list_id=? AND employee_id=? AND id<>? LIMIT 1",
@@ -567,7 +574,9 @@ class WorkDetailActivity : Activity() {
                       COALESCE(e.last_name,''),COALESCE(e.insurance_no,''),
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
-                      i.work_detail_completed,i.hardship_eligible
+                      i.work_detail_completed,i.hardship_eligible,
+                      i.work_start_date,i.work_leave_date,i.subject_nonrecurring_benefits,
+                      COALESCE(e.job_title,''),COALESCE(e.job_code,'')
                FROM insurance_list_items i LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.id=? AND i.list_id=?""",
             arrayOf(id.toString(),list.id.toString())
@@ -577,7 +586,9 @@ class WorkDetailActivity : Activity() {
                 "${c.getString(2)} ${c.getString(3)}",
                 c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                 if(c.isNull(8))null else c.getLong(8),"",
-                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1,c.getInt(13)==1
+                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1,c.getInt(13)==1,
+                c.getString(14) ?: "",c.getString(15) ?: "",c.getLong(16),
+                c.getString(17) ?: "",c.getString(18) ?: ""
             ))
         }
     }
@@ -621,7 +632,7 @@ class WorkDetailActivity : Activity() {
                 else->SuraUi.pastel
             }
             this.background=shape(background,7,if(chosen)Color.rgb(55,128,210) else 0)
-            val widths=listOf(148,105,65,132,132,147,120,112,135)
+            val widths=listOf(58,148,105,65,132,132,147,120,112,135)
             columns.forEachIndexed { n,value->addView(cell(value,widths[n],header)) }
             if(callback!=null){
                 SuraUi.touch(this@WorkDetailActivity,this,7)
@@ -660,7 +671,7 @@ class WorkDetailActivity : Activity() {
         val sx=tableScroll.scrollX
         table.removeAllViews()
         table.addView(tableRow(
-            listOf("کارمند","شماره بیمه","روز","مزد روزانه","مزایای مشمول","جمع مشمول","غیرمشمول","وضعیت","سخت و زیان‌آور"),header=true))
+            listOf("ردیف","کارمند","شماره بیمه","روز","مزد روزانه","مزایای مشمول","جمع مشمول","غیرمشمول","وضعیت","سخت و زیان‌آور"),header=true))
         var visible=0
         var people=0L
         var completedPeople=0L
@@ -680,7 +691,9 @@ class WorkDetailActivity : Activity() {
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       COALESCE(e.personnel_no,''),
                       i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
-                      i.work_detail_completed,i.hardship_eligible
+                      i.work_detail_completed,i.hardship_eligible,
+                      i.work_start_date,i.work_leave_date,i.subject_nonrecurring_benefits,
+                      COALESCE(e.job_title,''),COALESCE(e.job_code,'')
                FROM insurance_list_items i
                LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.last_name,e.first_name,i.id""",
@@ -691,9 +704,10 @@ class WorkDetailActivity : Activity() {
                     "${c.getString(2)} ${c.getString(3)}".trim(),
                     c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                     if(c.isNull(8))null else c.getLong(8),c.getString(9),
-                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1,c.getInt(14)==1)
-                val incompatible=item.workshopId!=list.workshopId
-                if(incompatible)mismatch++
+                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1,c.getInt(14)==1,
+                    c.getString(15) ?: "",c.getString(16) ?: "",c.getLong(17),
+                    c.getString(18) ?: "",c.getString(19) ?: "")
+                val incompatible=false
                 try {
                     people=Math.addExact(people,1L)
                     if(item.completed)completedPeople=Math.addExact(completedPeople,1L)
@@ -715,12 +729,13 @@ class WorkDetailActivity : Activity() {
                 val totals=try{
                     val extra=Math.addExact(item.benefits,
                         Math.addExact(Math.multiplyExact(item.days.toLong(),item.seniorityDaily),
-                            item.maritalAllowance))
+                            Math.addExact(item.maritalAllowance,item.subjectNonrecurring)))
                     Pair(amount(extra),amount(Math.addExact(
-                        Math.multiplyExact(item.days.toLong(),item.dailyWage),extra)))
+                        Math.multiplyExact(item.days.toLong(),Math.addExact(item.dailyWage,item.seniorityDaily)),extra)))
                 }catch(ex:ArithmeticException){Pair("خطای محاسبه","خطای محاسبه")}
                 table.addView(tableRow(listOf(
-                    (if(incompatible)"⚠ " else "")+name,
+                    (visible+1).toString(),
+                    name,
                     item.insurance,
                     item.days.toString(),
                     amount(item.dailyWage),
