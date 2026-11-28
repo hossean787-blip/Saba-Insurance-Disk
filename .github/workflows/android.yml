@@ -2,7 +2,9 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/monthly-list-work-detail-entry]
+  pull_request:
+    branches: [fix/monthly-list-work-detail-entry]
 
 jobs:
   build:
@@ -64,7 +66,7 @@ jobs:
           echo "SABA_KEY_PASSWORD=$SABA_KEY_PASSWORD" >> "$GITHUB_ENV"
           echo "SURA_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
       - name: Compile and test
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build signed release APK
         if: env.SURA_RELEASE_SIGNING == 'true'
         run: gradle --no-daemon :app:assembleRelease
@@ -80,10 +82,4 @@ jobs:
         with:
           name: SURA-release-signed
           path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saba-Insurance-Disk-test-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

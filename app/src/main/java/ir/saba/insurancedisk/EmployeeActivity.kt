@@ -18,8 +18,6 @@ class EmployeeActivity : Activity() {
     private val fields = linkedMapOf<String, EditText>()
     private lateinit var gender: Spinner
     private lateinit var nationality: Spinner
-    private lateinit var workshopPicker: Spinner
-    private var workshops=listOf<Pair<Long,String>>()
     private var selectedId: Long? = null
     private var editing = false
     private val blue = SuraUi.primary
@@ -102,11 +100,6 @@ class EmployeeActivity : Activity() {
     }
     private fun render(search:String="") {
         fields.clear();selectedId=null;editing=false
-        workshops=mutableListOf<Pair<Long,String>>().also { found ->
-            store.readableDatabase.rawQuery("SELECT id,name,code FROM workshops ORDER BY name,code",null).use { c ->
-                while(c.moveToNext()) found.add(c.getLong(0) to "${c.getString(1)} — ${c.getString(2)}")
-            }
-        }
         root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL
             setPadding(dp(15),dp(16),dp(15),dp(22));setBackgroundColor(SuraUi.canvas)
@@ -118,7 +111,7 @@ class EmployeeActivity : Activity() {
             view.setPadding(0,top,0,bottom+dp(12));insets
         }
         setContentView(SuraUi.mount(this,scroll,"employees"))
-        root.addView(SuraUi.banner(this,"مدیریت کارکنان","پرونده پرسنلی و اتصال به کارگاه","users"),
+        root.addView(SuraUi.banner(this,"مدیریت کارکنان","پرونده مستقل اطلاعات پرسنلی","users"),
             LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
         toolbar(listOf(Triple("جدید","＋",{clear(true)}),Triple("ویرایش","✎",{if(selectedId!=null)enable(true) else toast("ابتدا کارمند را انتخاب کنید")}),Triple("حذف","×",{deleteSelected()})))
         toolbar(listOf(Triple("ثبت","✓",{save()}),Triple("لغو","↶",{clear(false)}),Triple("خروج","⌂",{finish()})))
@@ -127,7 +120,7 @@ class EmployeeActivity : Activity() {
             background=shape(Color.WHITE,14,SuraUi.line);setPadding(dp(12),dp(5),dp(12),dp(5))
         }
         val searchInput=EditText(this).apply {
-            hint="جست‌وجوی نام، کد ملی، بیمه، شغل یا کارگاه"
+            hint="جست‌وجوی نام، کد ملی، بیمه یا شغل"
             setSingleLine(true);textSize=13f;setTextColor(ink);setText(search);setSelection(search.length)
         }
         searchBox.addView(searchInput,LinearLayout.LayoutParams(0,dp(49),1f))
@@ -139,20 +132,16 @@ class EmployeeActivity : Activity() {
         }
         val arg="%$search%"
         var count=0
-        var unassigned=0
         store.readableDatabase.rawQuery(
-            """SELECT e.id,e.insurance_no,e.personnel_no,e.last_name,e.first_name,e.job_title,e.national_id,
-                      COALESCE(w.name,'بدون کارگاه') FROM employees e
-               LEFT JOIN workshops w ON w.id=e.workshop_id
+            """SELECT e.id,e.insurance_no,e.personnel_no,e.last_name,e.first_name,e.job_title,e.national_id
+               FROM employees e
                WHERE e.insurance_no LIKE ? OR e.personnel_no LIKE ? OR e.last_name LIKE ?
                   OR e.first_name LIKE ? OR e.job_title LIKE ? OR e.national_id LIKE ?
-                  OR w.name LIKE ? ORDER BY e.id DESC""",
-            arrayOf(arg,arg,arg,arg,arg,arg,arg)
+               ORDER BY e.id DESC""",
+            arrayOf(arg,arg,arg,arg,arg,arg)
         ).use { c ->
             while(c.moveToNext()) {
                 val id=c.getLong(0)
-                val assigned=c.getString(7)
-                if(assigned=="بدون کارگاه")unassigned++
                 val card=LinearLayout(this).apply {
                     orientation=LinearLayout.VERTICAL
                     background=shape(if(count%2==0)Color.WHITE else SuraUi.pastel,10,SuraUi.line)
@@ -164,7 +153,7 @@ class EmployeeActivity : Activity() {
                 card.addView(label("${c.getString(4)} ${c.getString(3)}  •  ${c.getString(2)}",15f,blue).apply {
                     setTypeface(null,Typeface.BOLD)
                 })
-                card.addView(label("کارگاه: $assigned  |  بیمه: ${c.getString(1)}",13f,if(assigned=="بدون کارگاه")Color.rgb(166,72,23) else muted))
+                card.addView(label("شماره بیمه: ${c.getString(1)}",13f,muted))
                 card.addView(label("کد ملی: ${c.getString(6)}  |  شغل: ${c.getString(5)}",12f,muted))
                 table.addView(card,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(5)})
                 count++
@@ -173,11 +162,8 @@ class EmployeeActivity : Activity() {
         if(count==0)table.addView(label("کارمندی برای نمایش وجود ندارد.",13f,muted).apply {
             gravity=Gravity.CENTER;setPadding(dp(8),dp(16),dp(8),dp(16))
         })
-        if(unassigned>0)table.addView(label("$unassigned نفر بدون کارگاه هستند؛ برای اصلاح، رکورد را انتخاب و ویرایش کنید.",13f,Color.rgb(166,72,23)))
         root.addView(table,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(18)})
         root.addView(label("اطلاعات پرسنل",17f,blue).apply {setTypeface(null,Typeface.BOLD);setPadding(0,0,0,dp(10))})
-        workshopPicker=spinnerBox("کارگاه محل اشتغال *",listOf("انتخاب کارگاه") + workshops.map { it.second })
-        if(workshops.isEmpty()) root.addView(label("برای ثبت کارمند ابتدا کارگاه ایجاد کنید.",13f,Color.rgb(166,72,23)))
         pair("personnel_no","شماره پرسنلی","insurance_no","شماره بیمه",false,true,true)
         pair("first_name","نام","last_name","نام خانوادگی")
         pair("father_name","نام پدر","national_id","کد ملی",false,true)
@@ -190,33 +176,28 @@ class EmployeeActivity : Activity() {
     private fun enable(value:Boolean) {
         editing=value
         fields.forEach { (key,e)->e.isEnabled=value && key!="personnel_no" }
-        gender.isEnabled=value;nationality.isEnabled=value;workshopPicker.isEnabled=value
+        gender.isEnabled=value;nationality.isEnabled=value
     }
     private fun clear(start:Boolean) {
         selectedId=null
         fields.forEach { (key,e)->e.setText(if(key=="personnel_no")"خودکار" else "") }
-        gender.setSelection(0);nationality.setSelection(0);workshopPicker.setSelection(0);enable(start)
+        gender.setSelection(0);nationality.setSelection(0);enable(start)
     }
     private fun load(id:Long) {
         val keys=fields.keys.toList()
         val columns=keys.joinToString(",")
-        store.readableDatabase.rawQuery("SELECT $columns,gender,nationality,workshop_id FROM employees WHERE id=?",arrayOf(id.toString())).use { c->
+        store.readableDatabase.rawQuery("SELECT $columns,gender,nationality FROM employees WHERE id=?",arrayOf(id.toString())).use { c->
             if(c.moveToFirst()) {
                 selectedId=id
                 keys.forEachIndexed { i,key->fields[key]?.setText(c.getString(i) ?: "") }
                 gender.setSelection(listOf("انتخاب کنید","مرد","زن").indexOf(c.getString(keys.size)).coerceAtLeast(0))
                 nationality.setSelection(listOf("انتخاب کنید","ایرانی","غیرایرانی").indexOf(c.getString(keys.size+1)).coerceAtLeast(0))
-                val assigned=workshops.indexOfFirst { it.first==c.getLong(keys.size+2) }
-                workshopPicker.setSelection(assigned+1)
-                if(assigned<0)toast("این کارمند کارگاه ندارد؛ با ویرایش، کارگاه را انتخاب کنید.")
                 enable(false)
             }
         }
     }
     private fun save() {
         if(!editing){toast("ابتدا جدید یا ویرایش را انتخاب کنید");return}
-        val workshopId=workshops.getOrNull(workshopPicker.selectedItemPosition-1)?.first
-        if(workshopId==null){toast("انتخاب کارگاه الزامی است");return}
         val values=fields.mapValues { it.value.text.toString().trim() }.toMutableMap()
         val insuranceNo=EmployeeRules.normalizeInsuranceNo(values["insurance_no"] ?: "")
         if(insuranceNo==null){toast("شماره بیمه باید ۱ تا ۱۰ رقم و غیرصفر باشد");return}
@@ -233,24 +214,12 @@ class EmployeeActivity : Activity() {
         if(!EmployeeRules.validJobCode(values["job_code"] ?: "")){toast("کد شغل باید عددی باشد");return}
         val id=selectedId
         val db=store.writableDatabase
-        if(!db.rawQuery("SELECT 1 FROM workshops WHERE id=?",arrayOf(workshopId.toString())).use { it.moveToFirst() }) {
-            toast("کارگاه انتخاب‌شده دیگر موجود نیست");return
-        }
         if(db.rawQuery(
-            "SELECT 1 FROM employees WHERE workshop_id=? AND id<>? AND (national_id=? OR insurance_no=?) LIMIT 1",
-            arrayOf(workshopId.toString(),(id ?: -1L).toString(),values["national_id"]!!,insuranceNo)
-        ).use { it.moveToFirst() }) {toast("کد ملی یا شماره بیمه تکراری در همین کارگاه است");return}
-        if(id!=null && db.rawQuery(
-            """SELECT 1 FROM insurance_list_items i JOIN insurance_lists l ON l.id=i.list_id
-               WHERE i.employee_id=? AND l.workshop_id<>? LIMIT 1""",
-            arrayOf(id.toString(),workshopId.toString())
-        ).use { it.moveToFirst() }) {
-            toast("این فرد در لیست کارگاه دیگری سابقه دارد؛ انتقال مستقیم برای حفظ سوابق مجاز نیست")
-            return
-        }
+            "SELECT 1 FROM employees WHERE id<>? AND (national_id=? OR insurance_no=?) LIMIT 1",
+            arrayOf((id ?: -1L).toString(),values["national_id"]!!,insuranceNo)
+        ).use { it.moveToFirst() }) {toast("کد ملی یا شماره بیمه قبلاً برای کارمند دیگری ثبت شده است");return}
         val data=ContentValues().apply {
             values.forEach { (key,v)->if(key!="personnel_no")put(key,v) }
-            put("workshop_id",workshopId)
             put("gender",gender.selectedItem.toString())
             put("nationality",nationality.selectedItem.toString())
         }

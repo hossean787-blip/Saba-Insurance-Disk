@@ -5,8 +5,10 @@ import org.junit.Test
 
 class WorkDetailExtendedTest {
     @Test fun separatesSubjectAndNonSubjectAndAddsDailySeniority(){
-        val r=WorkDetailRules.calculateExtended("۳۰","۵۵۴۱۸۵۰","۲۲۰۰۰۰۰۰","۱۶۶۶۶۷","۵۰۰۰۰۰۰","۱۰۰۰۰۰۰",7)!!
-        assertEquals(5_000_010L,r.seniorityMonthly)
+        val r=WorkDetailRules.calculateExtended("۳۰","۵۵۴۱۸۵۰","۲۲۰۰۰۰۰۰","۱۶۶۶۶۷","۵۰۰۰۰۰۰","۱۰۰۰۰۰۰","0",7)!!
+        assertEquals(171_255_510L,r.wageMonthly)
+        assertEquals(27_000_000L,r.subjectAllowances)
+        assertEquals(13_877_885L,r.insuredShare)
         assertEquals(198_255_510L,r.subjectTotal)
         assertEquals(199_255_510L,r.grossTotal)
     }
@@ -15,14 +17,21 @@ class WorkDetailExtendedTest {
     }
     @Test fun enforcesEsfandByYear(){
         assertNull(WorkDetailRules.calculateExtended(
-            "30","100","0","0","0","0",12,1405))
+            "30","100","0","0","0","0","0",12,1405))
         assertNotNull(WorkDetailRules.calculateExtended(
-            "30","100","0","0","0","0",12,1403))
+            "30","100","0","0","0","0","0",12,1403))
+    }
+    @Test fun addsSubjectNonrecurringBenefitsToSubjectBase(){
+        val r=WorkDetailRules.calculateExtended(
+            "30","5541850","22000000","166667","5000000","1000000","1500000",7)!!
+        assertEquals(199_755_510L,r.subjectTotal)
+        assertEquals(200_755_510L,r.grossTotal)
+        assertEquals(13_982_885L,r.insuredShare)
     }
     @Test fun refusesNegativeNonnumericAndOverflow(){
-        assertNull(WorkDetailRules.calculateExtended("1","100","0","-1","0","0",1))
-        assertNull(WorkDetailRules.calculateExtended("1","100","0","0","x","0",1))
-        assertNull(WorkDetailRules.calculateExtended("31","100","0","0","0","0",7))
-        assertNull(WorkDetailRules.calculateExtended("1","1","0","0","0","9223372036854775807",1))
+        assertNull(WorkDetailRules.calculateExtended("1","100","0","-1","0","0","0",1))
+        assertNull(WorkDetailRules.calculateExtended("1","100","0","0","x","0","0",1))
+        assertNull(WorkDetailRules.calculateExtended("31","100","0","0","0","0","0",7))
+        assertNull(WorkDetailRules.calculateExtended("1","1","0","0","0","9223372036854775807","0",1))
     }
 }

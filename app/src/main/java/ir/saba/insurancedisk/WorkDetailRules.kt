@@ -6,12 +6,10 @@ internal object WorkDetailRules {
     data class ExtendedCalculation(
         val days:Int,val dailyWage:Long,val benefits:Long,
         val seniorityDaily:Long,val maritalAllowance:Long,
-        val nonSubjectBenefits:Long,val subjectTotal:Long,val grossTotal:Long
-    ){
-        val seniorityMonthly:Long get()=Math.multiplyExact(days.toLong(),seniorityDaily)
-        val subjectAllowances:Long get()=Math.addExact(
-            Math.addExact(benefits,seniorityMonthly),maritalAllowance)
-    }
+        val nonSubjectBenefits:Long,val subjectNonrecurringBenefits:Long,
+        val wageMonthly:Long,val subjectAllowances:Long,
+        val subjectTotal:Long,val grossTotal:Long,val insuredShare:Long
+    )
 
     fun <T> fromPlaceholder(items:List<T>,selectedIndex:Int):T? =
         if(selectedIndex<=0)null else items.getOrNull(selectedIndex-1)
@@ -44,19 +42,23 @@ internal object WorkDetailRules {
     fun calculateExtended(
         days:String,dailyWage:String,benefits:String,
         seniorityDaily:String,maritalAllowance:String,nonSubjectBenefits:String,
-        month:Int,year:Int?=null
+        subjectNonrecurringBenefits:String,month:Int,year:Int?=null,
+        insuredRateBps:Int=700
     ):ExtendedCalculation? {
         val base=calculate(days,dailyWage,benefits,month,year) ?:return null
         val seniority=parseNonnegative(seniorityDaily) ?:return null
         val marital=parseNonnegative(maritalAllowance) ?:return null
         val nonSubject=parseNonnegative(nonSubjectBenefits) ?:return null
+        val nonrecurring=parseNonnegative(subjectNonrecurringBenefits) ?:return null
+        if(insuredRateBps !in 0..10000)return null
         return try{
-            val subject=Math.addExact(
-                Math.addExact(base.total,Math.multiplyExact(base.days.toLong(),seniority)),
-                marital)
+            val wageMonthly=Math.multiplyExact(base.days.toLong(),Math.addExact(base.dailyWage,seniority))
+            val allowances=Math.addExact(Math.addExact(base.benefits,marital),nonrecurring)
+            val subject=Math.addExact(wageMonthly,allowances)
             val gross=Math.addExact(subject,nonSubject)
-            ExtendedCalculation(base.days,base.dailyWage,base.benefits,
-                seniority,marital,nonSubject,subject,gross)
+            val insured=Math.multiplyExact(subject,insuredRateBps.toLong())/10000L
+            ExtendedCalculation(base.days,base.dailyWage,base.benefits,seniority,marital,
+                nonSubject,nonrecurring,wageMonthly,allowances,subject,gross,insured)
         }catch(e:ArithmeticException){null}
     }
 

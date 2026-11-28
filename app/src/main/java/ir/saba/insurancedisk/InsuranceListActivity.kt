@@ -141,6 +141,9 @@ class InsuranceListActivity : Activity() {
             Triple("لغو","↶",{cancel()}),
             Triple("خروج","⌂",{finish()})
         )
+        toolbar(
+            Triple("ورود به ریزکارکرد","☷",{openWorkDetail()})
+        )
         val searchBox=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_RTL
             gravity=Gravity.CENTER_VERTICAL
@@ -318,6 +321,15 @@ class InsuranceListActivity : Activity() {
         }
         val wanted=storedRow?.trim().orEmpty()
         contractRowField.setSelection(options.indexOf(wanted).takeIf{it>=0} ?: 0)
+    }
+    private fun openWorkDetail(){
+        val id=selectedId
+        if(id==null){
+            msg("ابتدا لیست ماهانه را ثبت کنید یا یک لیست را از جدول انتخاب کنید")
+            return
+        }
+        startActivity(android.content.Intent(this,WorkDetailActivity::class.java)
+            .putExtra("list_id",id))
     }
     private fun startNew(){
         cancel(initial=true)

@@ -16,7 +16,7 @@ class MainActivity : Activity() {
     private var dashboardShownOnce=false
     private val navy = Color.rgb(14,25,45)
 
-    class Store(activity: Activity): SQLiteOpenHelper(activity,"insurance.db",null,9) {
+    class Store(activity: Activity): SQLiteOpenHelper(activity,"insurance.db",null,10) {
         private fun addPayrollV6(db:SQLiteDatabase){
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN seniority_daily INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN marital_allowance INTEGER NOT NULL DEFAULT 0")
@@ -40,12 +40,18 @@ class MainActivity : Activity() {
         private fun addPayrollV9(db:SQLiteDatabase){
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN hardship_eligible INTEGER NOT NULL DEFAULT 0")
         }
+        private fun addWorkDetailV10(db:SQLiteDatabase){
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN work_start_date TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN work_leave_date TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN subject_nonrecurring_benefits INTEGER NOT NULL DEFAULT 0")
+        }
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE workshops (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT NOT NULL, contract_row TEXT NOT NULL DEFAULT '000', employer TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', insurance_rate REAL NOT NULL DEFAULT 0)")
             db.execSQL("CREATE TABLE employees (id INTEGER PRIMARY KEY AUTOINCREMENT, workshop_id INTEGER, name TEXT NOT NULL DEFAULT '', national_id TEXT NOT NULL DEFAULT '', insurance_no TEXT NOT NULL DEFAULT '', personnel_no TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', father_name TEXT NOT NULL DEFAULT '', birth_cert_no TEXT NOT NULL DEFAULT '', birth_date TEXT NOT NULL DEFAULT '', issue_city TEXT NOT NULL DEFAULT '', gender TEXT NOT NULL DEFAULT '', nationality TEXT NOT NULL DEFAULT '', job_title TEXT NOT NULL DEFAULT '', job_code TEXT NOT NULL DEFAULT '')")
             db.execSQL("CREATE TABLE insurance_lists (id INTEGER PRIMARY KEY AUTOINCREMENT, workshop_id INTEGER NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL, list_number INTEGER NOT NULL DEFAULT 1, contract_row TEXT NOT NULL DEFAULT '', UNIQUE(workshop_id,year,month))")
             db.execSQL("CREATE TABLE insurance_list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER NOT NULL, employee_id INTEGER NOT NULL, days INTEGER NOT NULL, daily_wage INTEGER NOT NULL, benefits INTEGER NOT NULL DEFAULT 0, work_detail_completed INTEGER NOT NULL DEFAULT 0, hardship_eligible INTEGER NOT NULL DEFAULT 0, UNIQUE(list_id,employee_id))")
             addPayrollV6(db)
+            addWorkDetailV10(db)
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if(oldVersion<2) {
@@ -71,6 +77,7 @@ class MainActivity : Activity() {
             if(oldVersion<7)addPayrollV7(db)
             if(oldVersion<8)addMonthlyListV8(db)
             if(oldVersion<9)addPayrollV9(db)
+            if(oldVersion<10)addWorkDetailV10(db)
         }
     }
 
