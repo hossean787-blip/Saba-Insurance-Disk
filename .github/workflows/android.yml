@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/monthly-list-work-detail-entry]
+    branches: [main, fix/monthly-list-work-detail-entry, feature/monthly-copy-and-prorated-benefits]
 
 jobs:
   build:
