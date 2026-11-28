@@ -685,13 +685,13 @@ class InsuranceListActivity : Activity() {
                        hardship_eligible,work_start_date,work_leave_date,
                        subject_nonrecurring_benefits)
                    SELECT ?,employee_id,MIN(days,?),daily_wage,
-                       CASE WHEN benefits>0 THEN (52000000 * MIN(days,?)) / ? ELSE 0 END,
+                       CASE WHEN benefits>0 THEN (52000000 * MIN(days,?) + (? / 2)) / ? ELSE 0 END,
                        seniority_daily,
-                       CASE WHEN marital_allowance>0 THEN (5000000 * MIN(days,?)) / ? ELSE 0 END,
+                       CASE WHEN marital_allowance>0 THEN (5000000 * MIN(days,?) + (? / 2)) / ? ELSE 0 END,
                        non_subject_benefits,work_detail_completed,hardship_eligible,
                        work_start_date,work_leave_date,subject_nonrecurring_benefits
                    FROM insurance_list_items WHERE list_id=? ORDER BY id""",
-                arrayOf(newId,targetDays,targetDays,targetDays,targetDays,targetDays,previous.id)
+                arrayOf(newId,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,previous.id)
             )
             db.setTransactionSuccessful()
             db.endTransaction()
