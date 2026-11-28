@@ -39,6 +39,15 @@ internal object WorkDetailRules {
         else -> 0
     }
 
+    /** Pro-rate a full-month allowance by worked days and actual calendar length. */
+    fun prorateMonthlyAmount(fullMonthAmount:Long,days:Int,month:Int,year:Int?=null):Long? {
+        val monthDays=maxDays(month,year)
+        if(fullMonthAmount<0L || monthDays<=0 || days<0 || days>monthDays)return null
+        return try {
+            Math.multiplyExact(fullMonthAmount,days.toLong())/monthDays.toLong()
+        }catch(ex:ArithmeticException){null}
+    }
+
     fun calculateExtended(
         days:String,dailyWage:String,benefits:String,
         seniorityDaily:String,maritalAllowance:String,nonSubjectBenefits:String,
