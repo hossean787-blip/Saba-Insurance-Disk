@@ -8,13 +8,13 @@ on:
     paths:
       - '.github/workflows/sura-release.yml'
       - '.github/scripts/sura-ui-smoke.sh'
-      - 'app/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
 
 permissions:
   contents: read
+
+concurrency:
+  group: sura-release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   release:
