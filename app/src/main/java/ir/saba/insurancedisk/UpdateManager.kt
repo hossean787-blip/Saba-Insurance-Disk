@@ -61,8 +61,11 @@ internal object UpdateManager {
             setRequestProperty("User-Agent", "Saba-Insurance-Disk-Android-Updater")
         }
         try {
-            if (connection.responseCode !in 200..299)
-                throw IllegalStateException("سرور نسخه‌ها پاسخ مناسب نداد (${connection.responseCode}).")
+            val responseCode = connection.responseCode
+            if (responseCode == 404)
+                throw IllegalStateException("هنوز نسخه پایدار در کانال رسمی بروزرسانی منتشر نشده است.")
+            if (responseCode !in 200..299)
+                throw IllegalStateException("سرور نسخه‌ها پاسخ مناسب نداد ($responseCode).")
             val json = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
             if (json.optBoolean("draft") || json.optBoolean("prerelease"))
                 throw IllegalStateException("نسخه پایدار منتشرشده‌ای پیدا نشد.")
@@ -188,7 +191,9 @@ internal object UpdateManager {
 
     private fun installApk(context: Context, apk: File) {
         val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+        }
         val sessionId = installer.createSession(params)
         installer.openSession(sessionId).use { session ->
             apk.inputStream().use { input ->
@@ -205,6 +210,7 @@ internal object UpdateManager {
             )
             session.commit(pending.intentSender)
         }
+        apk.delete()
     }
 }
 
