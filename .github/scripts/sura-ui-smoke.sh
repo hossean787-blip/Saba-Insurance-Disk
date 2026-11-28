@@ -107,9 +107,13 @@ tap_tab() {
 import sys,re,xml.etree.ElementTree as ET
 name=sys.argv[1]
 nodes=[n for n in ET.parse("/tmp/sura-window.xml").iter("node")
-       if n.attrib.get("content-desc")==name]
+       if n.attrib.get("content-desc")==name or n.attrib.get("text","").strip()==name]
 if not nodes:
-    raise SystemExit(f"Navigation tab not found: {name}")
+    root=ET.parse("/tmp/sura-window.xml").getroot()
+    visible=[(n.attrib.get("text",""),n.attrib.get("content-desc",""))
+             for n in root.iter("node")
+             if n.attrib.get("text") or n.attrib.get("content-desc")]
+    raise SystemExit(f"Navigation tab not found: {name}; visible labels={visible[-30:]}")
 bounds=nodes[0].attrib["bounds"]
 x1,y1,x2,y2=map(int,re.findall(r"\d+",bounds))
 if x2-x1<45 or y2-y1<45:
