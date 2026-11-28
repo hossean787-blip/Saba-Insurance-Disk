@@ -26,19 +26,6 @@ internal object UpdateManager {
     private data class Release(val version: String, val downloadUrl: String, val digest: String?)
 
     fun checkAndInstall(activity: Activity) {
-        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(activity)
-                .setTitle("اجازه نصب بروزرسانی")
-                .setMessage("برای نصب نسخه جدید، اجازه «نصب برنامه‌های ناشناس» را برای سورا فعال کنید. این اجازه فقط برای نصب نسخه‌های رسمی همین برنامه استفاده می‌شود.")
-                .setPositiveButton("رفتن به تنظیمات") { _, _ ->
-                    activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${activity.packageName}")))
-                }
-                .setNegativeButton("انصراف", null)
-                .show()
-            return
-        }
-
         val progress = AlertDialog.Builder(activity)
             .setTitle("بررسی بروزرسانی")
             .setMessage("در حال بررسی نسخه رسمی سورا…")
@@ -97,11 +84,22 @@ internal object UpdateManager {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun currentVersionCode(context: Context): Long {
         val info = if (Build.VERSION.SDK_INT >= 33)
             context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
-        else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)
-        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        else context.packageManager.getPackageInfo(context.packageName, 0)
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun archiveVersionCode(activity: Activity, file: File): Long {
+        val info = if (Build.VERSION.SDK_INT >= 33)
+            activity.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.PackageInfoFlags.of(0))
+        else activity.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        if (info == null || info.packageName != activity.packageName)
+            throw IllegalStateException("فایل دریافت‌شده متعلق به برنامه سورا نیست.")
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
     }
 
     private fun downloadAndInspect(activity: Activity, release: Release, installedCode: Long, file: File) {
@@ -137,13 +135,7 @@ internal object UpdateManager {
                     throw IllegalStateException("اعتبارسنجی فایل بروزرسانی انجام نشد؛ نصب متوقف شد.")
             }
 
-            val archive = if (Build.VERSION.SDK_INT >= 33)
-                activity.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.PackageInfoFlags.of(0))
-            else @Suppress("DEPRECATION") activity.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
-            if (archive == null || archive.packageName != activity.packageName)
-                throw IllegalStateException("فایل دریافت‌شده متعلق به برنامه سورا نیست.")
-            val newCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode
-                else @Suppress("DEPRECATION") archive.versionCode.toLong()
+            val newCode = archiveVersionCode(activity, file)
             if (newCode <= installedCode) {
                 file.delete()
                 activity.runOnUiThread {
@@ -159,19 +151,32 @@ internal object UpdateManager {
                     .setTitle("نسخه جدید سورا آماده است")
                     .setMessage("نسخه: ${release.version}\n\nفایل معتبر است. برای نصب، ادامه دهید. اطلاعات ذخیره‌شده برنامه حفظ می‌شود.")
                     .setPositiveButton("دانلود و نصب") { _, _ ->
-                        Thread {
-                            try {
-                                installApk(activity, file)
-                            } catch (e: Exception) {
-                                file.delete()
-                                activity.runOnUiThread {
-                                    AlertDialog.Builder(activity)
-                                        .setTitle("نصب بروزرسانی انجام نشد")
-                                        .setMessage(e.message ?: "خطای نصب رخ داد.")
-                                        .setPositiveButton("باشه", null).show()
+                        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+                            AlertDialog.Builder(activity)
+                                .setTitle("اجازه نصب بروزرسانی")
+                                .setMessage("برای نصب نسخه جدید، اجازه «نصب برنامه‌های ناشناس» را برای سورا فعال کنید؛ سپس دوباره بروزرسانی را بررسی کنید.")
+                                .setPositiveButton("رفتن به تنظیمات") { _, _ ->
+                                    file.delete()
+                                    activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:${activity.packageName}")))
                                 }
-                            }
-                        }.start()
+                                .setNegativeButton("انصراف", null)
+                                .show()
+                        } else {
+                            Thread {
+                                try {
+                                    installApk(activity, file)
+                                } catch (e: Exception) {
+                                    file.delete()
+                                    activity.runOnUiThread {
+                                        AlertDialog.Builder(activity)
+                                            .setTitle("نصب بروزرسانی انجام نشد")
+                                            .setMessage(e.message ?: "خطای نصب رخ داد.")
+                                            .setPositiveButton("باشه", null).show()
+                                    }
+                                }
+                            }.start()
+                        }
                     }
                     .setNegativeButton("بعداً") { _, _ -> file.delete() }
                     .show()
