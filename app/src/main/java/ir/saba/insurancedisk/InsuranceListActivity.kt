@@ -16,7 +16,8 @@ import android.widget.*
 import java.lang.Math
 
 class InsuranceListActivity : Activity() {
-    private data class Workshop(val id:Long,val name:String,val code:String,val rate:Double)
+    private data class Workshop(val id:Long,val name:String,val code:String,val rate:Double,
+        val contractRow:String,val employer:String,val address:String)
     private val store by lazy { MainActivity.Store(this) }
     private val blue=SuraUi.primary
     private val ink=SuraUi.title
@@ -30,6 +31,9 @@ class InsuranceListActivity : Activity() {
     private lateinit var details:LinearLayout
     private lateinit var formHint:TextView
     private lateinit var workshopField:Spinner
+    private lateinit var contractRowField:Spinner
+    private lateinit var workshopEmployerInfo:TextView
+    private lateinit var workshopAddressInfo:TextView
     private lateinit var yearField:EditText
     private lateinit var monthField:Spinner
     private lateinit var numberField:TextView
@@ -100,9 +104,10 @@ class InsuranceListActivity : Activity() {
         window.statusBarColor=SuraUi.charcoal
         workshops=mutableListOf<Workshop>().also { all ->
             store.readableDatabase.rawQuery(
-                "SELECT id,name,code,insurance_rate FROM workshops ORDER BY name,code",null
+                "SELECT id,name,code,insurance_rate,contract_row,employer,address FROM workshops ORDER BY name,code",null
             ).use { c->while(c.moveToNext())
-                all.add(Workshop(c.getLong(0),c.getString(1),c.getString(2),c.getDouble(3)))
+                all.add(Workshop(c.getLong(0),c.getString(1),c.getString(2),c.getDouble(3),
+                    c.getString(4) ?: "000",c.getString(5) ?: "",c.getString(6) ?: ""))
             }
         }
         draw()
@@ -182,7 +187,19 @@ class InsuranceListActivity : Activity() {
                 listOf("انتخاب کارگاه")+workshops.map{"${it.name} — ${it.code}"})
         }
         editor.addView(framed("کارگاه *",workshopField),
+            LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+        workshopEmployerInfo=label("نام کارفرما: —",13f,ink).apply {
+            background=bg(Color.WHITE,9,border);setPadding(dp(11),dp(10),dp(11),dp(10))
+        }
+        workshopAddressInfo=label("آدرس کارگاه: —",13f,ink).apply {
+            background=bg(Color.WHITE,9,border);setPadding(dp(11),dp(10),dp(11),dp(10))
+        }
+        editor.addView(workshopEmployerInfo,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+        editor.addView(workshopAddressInfo,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+        contractRowField=Spinner(this)
+        editor.addView(framed("ردیف پیمان (اختیاری)",contractRowField),
             LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+        updateWorkshopInfo()
         yearField=EditText(this).apply {
             hint="مثلاً ۰۵";inputType=InputType.TYPE_CLASS_NUMBER
             filters=arrayOf(InputFilter.LengthFilter(2))
@@ -214,6 +231,12 @@ class InsuranceListActivity : Activity() {
             }
         }
         editor.addView(fieldsRow)
+        workshopField.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:AdapterView<*>?){}
+            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){
+                updateWorkshopInfo()
+            }
+        }
         editor.addView(sectionTitle("نرخ‌های حق بیمه (درصد)"))
         insuredRateField=decimalInput("۷")
         employerRateField=decimalInput("۲۰")
@@ -265,11 +288,14 @@ class InsuranceListActivity : Activity() {
         specialRatesConfirmed.isEnabled=value
         employerReliefField.isEnabled=value
         employerReliefReference.isEnabled=value
+        contractRowField.isEnabled=value
     }
     private fun cancel(initial:Boolean=false){
         selectedId=null
         editable(false)
         workshopField.setSelection(0);yearField.setText("");monthField.setSelection(0)
+        if(::contractRowField.isInitialized)contractRowField.setSelection(0)
+        if(::workshopEmployerInfo.isInitialized)updateWorkshopInfo()
         numberField.text="خودکار"
         insuredRateField.setText("7");employerRateField.setText("20")
         unemploymentRateField.setText("3");specialRatesConfirmed.isChecked=false
@@ -277,6 +303,21 @@ class InsuranceListActivity : Activity() {
         formHint.text="از جدول یک لیست انتخاب کنید یا «جدید» را بزنید."
         if(::details.isInitialized)details.removeAllViews()
         if(!initial)refreshRows()
+    }
+    private fun updateWorkshopInfo(savedContractRow:String?=null){
+        if(!::workshopEmployerInfo.isInitialized)return
+        val workshop=workshops.getOrNull(workshopField.selectedItemPosition-1)
+        workshopEmployerInfo.text="نام کارفرما: ${workshop?.employer?.takeIf{it.isNotBlank()} ?: "—"}"
+        workshopAddressInfo.text="آدرس کارگاه: ${workshop?.address?.takeIf{it.isNotBlank()} ?: "—"}"
+        val row=workshop?.contractRow?.trim()?.takeUnless{it.isEmpty()||it=="000"}
+        val options=if(row==null) listOf("بدون ردیف پیمان") else listOf("بدون ردیف پیمان",row)
+        contractRowField.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,options)
+        val storedRow=savedContractRow ?: selectedId?.let{listId->
+            store.readableDatabase.rawQuery("SELECT contract_row FROM insurance_lists WHERE id=?",
+                arrayOf(listId.toString())).use{c->if(c.moveToFirst())c.getString(0) ?: "" else ""}
+        }
+        val wanted=storedRow?.trim().orEmpty()
+        contractRowField.setSelection(options.indexOf(wanted).takeIf{it>=0} ?: 0)
     }
     private fun startNew(){
         cancel(initial=true)
@@ -301,7 +342,7 @@ class InsuranceListActivity : Activity() {
         store.readableDatabase.rawQuery(
             """SELECT workshop_id,year,month,list_number,insured_rate_bps,employer_rate_bps,
                       unemployment_rate_bps,rates_confirmed,employer_relief_amount,
-                      employer_relief_reference FROM insurance_lists WHERE id=?""",
+                      employer_relief_reference,contract_row FROM insurance_lists WHERE id=?""",
             arrayOf(id.toString())
         ).use { c->
             if(!c.moveToFirst()){
@@ -311,6 +352,7 @@ class InsuranceListActivity : Activity() {
             }
             val wi=workshops.indexOfFirst{it.id==c.getLong(0)}
             workshopField.setSelection(wi+1)
+            updateWorkshopInfo(c.getString(10) ?: "")
             yearField.setText(two(c.getInt(1)%100))
             monthField.setSelection(c.getInt(2).coerceIn(1,12))
             numberField.text=two(c.getInt(3))
@@ -428,12 +470,12 @@ class InsuranceListActivity : Activity() {
         val result=mutableListOf<MonthlyInsuranceEntry>()
         store.readableDatabase.rawQuery(
             """SELECT days,daily_wage,benefits,seniority_daily,marital_allowance,
-                      non_subject_benefits FROM insurance_list_items
+                      non_subject_benefits,hardship_eligible FROM insurance_list_items
                WHERE list_id=? ORDER BY id""",arrayOf(id.toString())
         ).use{c->while(c.moveToNext()){
             result.add(MonthlyInsuranceEntry(
                 c.getInt(0),c.getLong(1),c.getLong(2),
-                c.getLong(3),c.getLong(4),c.getLong(5)))
+                c.getLong(3),c.getLong(4),c.getLong(5),c.getInt(6)==1))
         }}
         return result
     }
@@ -449,7 +491,7 @@ class InsuranceListActivity : Activity() {
             val confirmed:Boolean,val relief:Long,val reference:String
         )
         val config=store.readableDatabase.rawQuery(
-            """SELECT w.code,w.contract_row,w.name,w.employer,w.address,l.year,l.month,
+            """SELECT w.code,l.contract_row,w.name,w.employer,w.address,l.year,l.month,
                       l.list_number,w.insurance_rate,l.insured_rate_bps,l.employer_rate_bps,
                       l.unemployment_rate_bps,l.rates_confirmed,l.employer_relief_amount,
                       l.employer_relief_reference
@@ -472,10 +514,11 @@ class InsuranceListActivity : Activity() {
         }
         try{
             val entries=loadMonthlyEntries(id)
-            var days=0L;var wage=0L;var seniority=0L;var marital=0L
+            var days=0L;var dailyWageTotal=0L;var wage=0L;var seniority=0L;var marital=0L
             var benefits=0L;var nonSubject=0L
             entries.forEach{
                 days=Math.addExact(days,it.days.toLong())
+                dailyWageTotal=Math.addExact(dailyWageTotal,it.dailyWage)
                 wage=Math.addExact(wage,Math.multiplyExact(it.days.toLong(),it.dailyWage))
                 seniority=Math.addExact(seniority,Math.multiplyExact(it.days.toLong(),it.seniorityDaily))
                 marital=Math.addExact(marital,it.maritalAllowance)
@@ -484,16 +527,20 @@ class InsuranceListActivity : Activity() {
             }
             val subject=Math.addExact(Math.addExact(wage,seniority),
                 Math.addExact(benefits,marital))
-            group("خلاصه محاسبات خودکار",listOf(
+            val totalPay=Math.addExact(subject,nonSubject)
+            group("جدول اصلی کارکرد",listOf(
                 "تعداد نفرات" to entries.size.toString(),
-                "روزهای کارکرد" to days.toString(),
-                "دستمزد ماهانه" to "${amount(wage)} ریال",
-                "پایه سنوات" to "${amount(seniority)} ریال",
-                "حق تأهل" to "${amount(marital)} ریال",
-                "سایر مزایای مشمول" to "${amount(benefits)} ریال",
-                "مزایای غیرمشمول" to "${amount(nonSubject)} ریال",
-                "جمع مزد و مزایای مشمول" to "${amount(subject)} ریال",
-                "کل پرداختی قبل از کسورات" to "${amount(Math.addExact(subject,nonSubject))} ریال"
+                "جمع روزهای کارکرد" to days.toString(),
+                "جمع دستمزد روزانه" to "${amount(dailyWageTotal)} ریال",
+                "پایه سنواتی" to "${amount(seniority)} ریال",
+                "جمع دستمزد ماهانه" to "${amount(wage)} ریال",
+                "جمع مزایای ماهانه مشمول" to "${amount(benefits)} ریال",
+                "حق تأهل" to "${amount(marital)} ریال"
+            ))
+            group("جمع کل دستمزد و مزایای ماهانه",listOf(
+                "جمع مشمول بیمه" to "${amount(subject)} ریال",
+                "جمع غیرمشمول بیمه" to "${amount(nonSubject)} ریال",
+                "جمع کل پرداختی" to "${amount(totalPay)} ریال"
             ))
             val ordinary=InsurancePremiumMath.isOrdinaryRate(config.rate)
             if(!ordinary && !config.confirmed){
@@ -521,16 +568,15 @@ class InsuranceListActivity : Activity() {
                 config.year,config.month,entries,
                 config.insured,config.employer,config.unemployment,
                 config.relief,config.reference)
-            group("محاسبه حق بیمه",listOf(
-                "جمع مشمول قبل از سقف" to "${amount(premium.subjectGross)} ریال",
-                "مازاد حذف‌شده بابت سقف" to "${amount(premium.excludedByCap)} ریال",
-                "مبنای حق بیمه پس از سقف" to "${amount(premium.cappedSubject)} ریال",
+            group("حق بیمه",listOf(
+                "مبنای مشمول حق بیمه پس از سقف" to "${amount(premium.cappedSubject)} ریال",
                 "سهم بیمه‌شده (${MonthlyInsuranceRules.formatRate(config.insured)}٪)" to
                     "${amount(premium.insured)} ریال",
                 "سهم کارفرما (${MonthlyInsuranceRules.formatRate(config.employer)}٪)" to
                     "${amount(premium.employer)} ریال",
                 "بیمه بیکاری (${MonthlyInsuranceRules.formatRate(config.unemployment)}٪)" to
                     "${amount(premium.unemployment)} ریال",
+                "حق بیمه مشاغل سخت و زیان‌آور (۴٪)" to "${amount(premium.hardshipPremium)} ریال",
                 "معافیت تأییدشده سهم کارفرما" to
                     "${amount(premium.approvedEmployerRelief)} ریال",
                 "سهم پرداختنی کارفرما پس از معافیت" to
@@ -543,7 +589,7 @@ class InsuranceListActivity : Activity() {
                 })
             }
             details.addView(label(
-                "معافیت فقط بر مبنای مبلغ تأییدشده اعمال می‌شود. سهم ۴٪ مشاغل سخت بدهی جداگانه است و در لیست عادی محاسبه نمی‌شود.",
+                "۴٪ فقط برای ردیف‌هایی محاسبه می‌شود که در ریزکارکرد، مشمولیت سخت و زیان‌آور آن‌ها با تأیید مرجع قانونی علامت خورده باشد. معافیت نیز فقط بر مبنای مبلغ تأییدشده اعمال می‌شود.",
                 12f,Color.rgb(151,88,37)).apply{setPadding(dp(7),dp(13),dp(7),dp(13))})
         }catch(ex:IllegalArgumentException){
             details.addView(label("نیازمند اصلاح یا تأیید: ${ex.message}",
@@ -630,6 +676,8 @@ class InsuranceListActivity : Activity() {
             try{
                 val values=ContentValues().apply {
                     put("workshop_id",workshop.id);put("year",year);put("month",month)
+                    val selectedContract=if(contractRowField.selectedItemPosition==1) workshop.contractRow else ""
+                    put("contract_row",selectedContract)
                     put("insured_rate_bps",insuredRate)
                     put("employer_rate_bps",employerRate)
                     put("unemployment_rate_bps",unemploymentRate)
@@ -666,6 +714,13 @@ class InsuranceListActivity : Activity() {
             refreshRows()
             msg("لیست ماهانه ذخیره شد")
         }catch(ex:Exception){msg("ثبت ناموفق بود: ${ex.message ?: "خطای پایگاه داده"}")}
+    }
+    override fun onResume(){
+        super.onResume()
+        if(selectedId!=null && ::details.isInitialized){
+            showDetails(selectedId!!)
+            refreshRows()
+        }
     }
     private fun deleteSelected(){
         val id=selectedId ?: run{msg("ابتدا یک لیست را از جدول انتخاب کنید");return}

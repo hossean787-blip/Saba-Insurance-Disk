@@ -39,6 +39,16 @@ class MonthlyInsuranceRulesTest {
                 employerRelief=2_000_001L,reliefReference="a")
         }
     }
+    @Test fun addsFourPercentOnlyForConfirmedHazardousEmployees(){
+        val ordinary=MonthlyInsuranceEntry(1,10_000_000L,0L)
+        val hazardous=MonthlyInsuranceEntry(1,10_000_000L,0L,
+            hardshipEligible=true)
+        val normalTotals=MonthlyInsuranceRules.calculate(1405,1,listOf(ordinary))
+        val hardTotals=MonthlyInsuranceRules.calculate(1405,1,listOf(hazardous))
+        assertEquals(0L,normalTotals.hardshipPremium)
+        assertEquals(400_000L,hardTotals.hardshipPremium)
+        assertEquals(normalTotals.totalPayable+400_000L,hardTotals.totalPayable)
+    }
     @Test fun supportsVerifiedSpecialRates(){
         val t=MonthlyInsuranceRules.calculate(1405,1,listOf(MonthlyInsuranceEntry(1,10000L,0L)),
             insuredRate=700,employerRate=1300,unemploymentRate=300)
