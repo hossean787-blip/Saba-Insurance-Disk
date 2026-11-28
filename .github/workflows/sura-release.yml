@@ -1,3 +1,4 @@
+# CI trigger refresh: verify signed release pipeline
 name: SURA signed Release build and UI verification
 
 on:
