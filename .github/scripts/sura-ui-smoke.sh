@@ -100,10 +100,35 @@ tap_tab() {
   local name="$1"
   local expected="$2"
   local output="$3"
-  adb shell uiautomator dump /sdcard/sura-window.xml >/dev/null
-  adb pull /sdcard/sura-window.xml /tmp/sura-window.xml >/dev/null
-  local coordinates
-  coordinates=$(python3 - "$name" <<'PY'
+  local coordinates=""
+  local attempt=0
+  while [ "$attempt" -lt 10 ]; do
+    adb shell uiautomator dump /sdcard/sura-window.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/sura-window.xml /tmp/sura-window.xml >/dev/null 2>&1 || true
+    # SystemUI may become unresponsive between screen assertions. Recover by
+    # choosing Wait, then reacquire the navigation hierarchy before tapping.
+    local wait_coordinates
+    wait_coordinates=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    root=ET.parse("/tmp/sura-window.xml").getroot()
+    for node in root.iter("node"):
+        if node.attrib.get("text","").strip().lower()=="wait":
+            x1,y1,x2,y2=map(int,re.findall(r"\\d+",node.attrib["bounds"]))
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+except Exception:
+    pass
+PY
+)
+    if [ -n "$wait_coordinates" ]; then
+      echo "WARN: System UI ANR dialog during tab lookup; selecting Wait"
+      adb shell input tap $wait_coordinates || true
+      sleep 8
+      attempt=$((attempt+1))
+      continue
+    fi
+    coordinates=$(python3 - "$name" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 name=sys.argv[1]
 nodes=[n for n in ET.parse("/tmp/sura-window.xml").iter("node")
@@ -120,7 +145,14 @@ if x2-x1<45 or y2-y1<45:
     raise SystemExit(f"Navigation control has inadequate touch bounds: {bounds}")
 print((x1+x2)//2,(y1+y2)//2)
 PY
-)
+) && break
+    attempt=$((attempt+1))
+    sleep 2
+  done
+  if [ -z "$coordinates" ]; then
+    echo "FAIL: Could not locate navigation tab after SystemUI recovery attempts: $name" >&2
+    return 1
+  fi
   adb shell input tap $coordinates
   verify_screen "$expected"
   adb shell screencap -p "/sdcard/$output.png"
