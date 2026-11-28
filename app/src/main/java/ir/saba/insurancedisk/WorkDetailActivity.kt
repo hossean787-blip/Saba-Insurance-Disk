@@ -48,6 +48,10 @@ class WorkDetailActivity : Activity() {
     private lateinit var seniorityField:EditText
     private lateinit var maritalField:EditText
     private lateinit var nonSubjectField:EditText
+    private lateinit var subjectNonrecurringField:EditText
+    private lateinit var startDateField:EditText
+    private lateinit var leaveDateField:EditText
+    private lateinit var jobInfo:TextView
     private lateinit var hardshipField:CheckBox
     private lateinit var preview:TextView
     private lateinit var formStatus:TextView
@@ -259,6 +263,10 @@ class WorkDetailActivity : Activity() {
         seniorityField=numberInput("مبلغ روزانه به ریال")
         maritalField=numberInput("مبلغ ماهانه به ریال")
         nonSubjectField=numberInput("مبلغ غیرمشمول به ریال")
+        subjectNonrecurringField=numberInput("مبلغ مشمول غیرمستمر به ریال")
+        startDateField=EditText(this).apply { hint="مثلاً ۱۴۰۵/۰۱/۰۱";textSize=15f;setTextColor(ink);gravity=Gravity.CENTER;setSingleLine(true) }
+        leaveDateField=EditText(this).apply { hint="در صورت ترک کار";textSize=15f;setTextColor(ink);gravity=Gravity.CENTER;setSingleLine(true) }
+        jobInfo=label("عنوان شغل: —  |  کد شغل: —",13f,blue).apply { background=shape(pale,10);setPadding(dp(10),dp(11),dp(10),dp(11)) }
         val formRow=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
             layoutDirection=View.LAYOUT_DIRECTION_RTL
@@ -287,8 +295,13 @@ class WorkDetailActivity : Activity() {
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
         editor.addView(frame("حق تأهل ماهانه (ریال)",maritalField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
+        editor.addView(frame("مزایای ماهانه مشمول (غیرمستمر) ریال",subjectNonrecurringField),LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         editor.addView(frame("مزایای غیرمشمول (ریال)",nonSubjectField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        editor.addView(title("اطلاعات تکمیلی کارمند"))
+        editor.addView(frame("تاریخ شروع به کار",startDateField),LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        editor.addView(frame("تاریخ ترک کار (در صورت وجود)",leaveDateField),LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        editor.addView(jobInfo,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         hardshipField=CheckBox(this).apply {
             text="این کارمند در این ماه مشمول مشاغل سخت و زیان‌آور است (با تأیید مرجع قانونی)"
             textSize=12.5f;setTextColor(ink)
@@ -328,6 +341,7 @@ class WorkDetailActivity : Activity() {
         seniorityField.addTextChangedListener(watcher)
         maritalField.addTextChangedListener(watcher)
         nonSubjectField.addTextChangedListener(watcher)
+        subjectNonrecurringField.addTextChangedListener(watcher)
 
         listPicker.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
@@ -368,6 +382,9 @@ class WorkDetailActivity : Activity() {
         seniorityField.isEnabled=value
         maritalField.isEnabled=value
         nonSubjectField.isEnabled=value
+        subjectNonrecurringField.isEnabled=value
+        startDateField.isEnabled=value
+        leaveDateField.isEnabled=value
         hardshipField.isEnabled=value
         updatePreview()
     }
@@ -382,6 +399,10 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText("")
         maritalField.setText("")
         nonSubjectField.setText("")
+        subjectNonrecurringField.setText("")
+        startDateField.setText("")
+        leaveDateField.setText("")
+        jobInfo.text="عنوان شغل: —  |  کد شغل: —"
         hardshipField.isChecked=false
         enableEdit(false)
         formStatus.text=if(employees.isEmpty())
@@ -398,8 +419,9 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText("0")
         maritalField.setText("0")
         nonSubjectField.setText("0")
+        subjectNonrecurringField.setText("0")
         hardshipField.isChecked=false
-        formStatus.text="کارمند و ارقام ماهانه را وارد کنید، سپس «ثبت» را بزنید."
+        findEmployee()
     }
     private fun editItem() {
         if(!::employeePicker.isInitialized){toast("لیست ماهانه‌ای موجود نیست");return}
@@ -436,11 +458,9 @@ class WorkDetailActivity : Activity() {
         val w=wageField.text.toString()
         val b=benefitField.text.toString()
         val month=currentList()?.month ?: 0
-        val result=WorkDetailRules.calculateExtended(
-            d,w,b,seniorityField.text.toString(),maritalField.text.toString(),
-            nonSubjectField.text.toString(),month,currentList()?.year)
-        preview.text=if(result==null)"جمع دستمزد و مزایا: —"
-            else "جمع مشمول: ${amount(result.subjectTotal)} ریال  •  جمع پرداختی: ${amount(result.grossTotal)} ریال"
+        val list=currentList()
+        val result=WorkDetailRules.calculateExtended(d,w,b,seniorityField.text.toString(),maritalField.text.toString(),nonSubjectField.text.toString(),subjectNonrecurringField.text.toString(),month,list?.year,list?.let{insuredRate(it.id)} ?: 700)
+        preview.text=if(result==null)"مقادیر را برای محاسبه تکمیل کنید" else "دستمزد ماهانه مشمول: ${amount(result.wageMonthly)} ریال\\nجمع مزایای مشمول و حق تأهل: ${amount(result.subjectAllowances)} ریال\\nجمع دستمزد و مزایای مشمول: ${amount(result.subjectTotal)} ریال\\nجمع دستمزد و مزایای مشمول و غیرمشمول: ${amount(result.grossTotal)} ریال\\nحق بیمه سهم بیمه‌شده: ${amount(result.insuredShare)} ریال"
     }
     private fun saveItem() {
         if(!::employeePicker.isInitialized || !editing){
@@ -452,7 +472,7 @@ class WorkDetailActivity : Activity() {
         val computed=WorkDetailRules.calculateExtended(
             daysField.text.toString(),wageField.text.toString(),
             benefitField.text.toString(),seniorityField.text.toString(),
-            maritalField.text.toString(),nonSubjectField.text.toString(),list.month,list.year
+            maritalField.text.toString(),nonSubjectField.text.toString(),subjectNonrecurringField.text.toString(),list.month,list.year,insuredRate(list.id)
         ) ?: run{toast("روز کارکرد یا مبالغ معتبر نیستند؛ سقف روزها را بررسی کنید");return}
         if(selectedItemId!=null && employee.id!=selectedEmployeeId){
             toast("کارمند ردیف ثبت‌شده قابل تغییر نیست");return
@@ -471,6 +491,11 @@ class WorkDetailActivity : Activity() {
         ).use{it.moveToFirst()}
         if(duplicate){toast("برای این کارمند قبلاً کارکرد ثبت شده است؛ سطر او را ویرایش کنید");return}
 
+        val startDate=EmployeeRules.normalizeDigits(startDateField.text.toString().trim())
+        val leaveDate=EmployeeRules.normalizeDigits(leaveDateField.text.toString().trim())
+        if(startDate.isNotEmpty() && !EmployeeRules.validSolarDate(startDate)){toast("تاریخ شروع به کار معتبر نیست");return}
+        if(leaveDate.isNotEmpty() && !EmployeeRules.validSolarDate(leaveDate)){toast("تاریخ ترک کار معتبر نیست");return}
+        if(startDate.isNotEmpty() && leaveDate.isNotEmpty() && leaveDate<startDate){toast("تاریخ ترک کار نمی‌تواند قبل از شروع به کار باشد");return}
         val data=ContentValues().apply {
             put("list_id",list.id)
             put("employee_id",employee.id)
@@ -480,6 +505,9 @@ class WorkDetailActivity : Activity() {
             put("seniority_daily",computed.seniorityDaily)
             put("marital_allowance",computed.maritalAllowance)
             put("non_subject_benefits",computed.nonSubjectBenefits)
+            put("subject_nonrecurring_benefits",computed.subjectNonrecurringBenefits)
+            put("work_start_date",startDate)
+            put("work_leave_date",leaveDate)
             put("work_detail_completed",1)
             put("hardship_eligible",if(hardshipField.isChecked)1 else 0)
         }
