@@ -495,7 +495,7 @@ class WorkDetailActivity : Activity() {
         val month=currentList()?.month ?: 0
         val list=currentList()
         val result=WorkDetailRules.calculateExtended(d,w,b,seniorityField.text.toString(),maritalField.text.toString(),nonSubjectField.text.toString(),subjectNonrecurringField.text.toString(),month,list?.year,list?.let{insuredRate(it.id)} ?: 700)
-        preview.text=if(result==null)"مقادیر را برای محاسبه تکمیل کنید" else "دستمزد ماهانه مشمول: ${amount(result.wageMonthly)} ریال\\nجمع مزایای مشمول و حق تأهل: ${amount(result.subjectAllowances)} ریال\\nجمع دستمزد و مزایای مشمول: ${amount(result.subjectTotal)} ریال\\nجمع دستمزد و مزایای مشمول و غیرمشمول: ${amount(result.grossTotal)} ریال\\nحق بیمه سهم بیمه‌شده: ${amount(result.insuredShare)} ریال"
+        preview.text=if(result==null)"مقادیر را برای محاسبه تکمیل کنید" else "دستمزد ماهانه مشمول: ${amount(result.wageMonthly)} ریال\nجمع مزایای مشمول و حق تأهل: ${amount(result.subjectAllowances)} ریال\nجمع دستمزد و مزایای مشمول: ${amount(result.subjectTotal)} ریال\nجمع دستمزد و مزایای مشمول و غیرمشمول: ${amount(result.grossTotal)} ریال\nحق بیمه سهم بیمه‌شده: ${amount(result.insuredShare)} ریال"
     }
     private fun saveItem() {
         if(!::employeePicker.isInitialized || !editing){
