@@ -52,6 +52,13 @@ jobs:
           gradle-version: '8.9'
       - name: Run unit tests and build debug app
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload installable debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saba-Insurance-Disk-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
       - name: Run emulator and assert screen navigation
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -62,13 +69,6 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 1536
           script: bash .github/scripts/sura-ui-smoke.sh
-      - name: Upload installable debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saba-Insurance-Disk-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: warn
       - name: Upload screenshots and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
