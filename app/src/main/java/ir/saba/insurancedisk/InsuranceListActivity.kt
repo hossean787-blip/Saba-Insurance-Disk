@@ -691,7 +691,7 @@ class InsuranceListActivity : Activity() {
                        non_subject_benefits,work_detail_completed,hardship_eligible,
                        work_start_date,work_leave_date,subject_nonrecurring_benefits
                    FROM insurance_list_items WHERE list_id=? ORDER BY id""",
-                arrayOf(newId,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,previous.id)
+                arrayOf(newId,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,targetDays,previous.id)
             )
             db.setTransactionSuccessful()
             db.endTransaction()
