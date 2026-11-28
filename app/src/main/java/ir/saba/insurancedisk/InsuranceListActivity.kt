@@ -439,6 +439,10 @@ class InsuranceListActivity : Activity() {
     }
     private fun showDetails(id:Long){
         details.removeAllViews()
+        details.addView(action("مدیریت ریزکارکرد این لیست","↗"){
+            startActivity(android.content.Intent(this,WorkDetailActivity::class.java)
+                .putExtra("list_id",id))
+        },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         data class Config(
             val year:Int,val month:Int,val rate:Double,
             val insured:Int,val employer:Int,val unemployment:Int,
