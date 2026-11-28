@@ -347,6 +347,25 @@ class MainActivity : Activity() {
         content.addView(settingsCard,LinearLayout.LayoutParams(-1,-2).apply{
             topMargin=dp(16)
         })
+        val updateCard=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            gravity=android.view.Gravity.CENTER_VERTICAL
+            background=SuraUi.surface(this@MainActivity,SuraUi.pastel,14,Color.TRANSPARENT)
+            setPadding(dp(14),dp(14),dp(14),dp(14))
+            isClickable=true
+            isFocusable=true
+            SuraUi.touch(this@MainActivity,this,14)
+            setOnClickListener{UpdateManager.checkAndInstall(this@MainActivity)}
+        }
+        updateCard.addView(SuraUi.glyph(this,"refresh-cw",SuraUi.primary,23))
+        val updateTexts=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        updateTexts.addView(SuraUi.label(this,"بررسی بروزرسانی سورا",13f,SuraUi.primary,true))
+        val installedVersion=packageManager.getPackageInfo(packageName,0).versionName ?: "نامشخص"
+        updateTexts.addView(SuraUi.label(this,"نسخه نصب‌شده: $installedVersion • دریافت نسخه جدید",11f,SuraUi.muted)
+            .apply{setPadding(0,dp(4),0,0)})
+        updateCard.addView(updateTexts,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=dp(11)})
+        content.addView(updateCard,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
         val about=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL
             layoutDirection=View.LAYOUT_DIRECTION_RTL
