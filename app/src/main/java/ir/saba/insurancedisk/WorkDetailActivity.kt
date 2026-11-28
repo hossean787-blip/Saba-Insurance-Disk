@@ -25,7 +25,8 @@ class WorkDetailActivity : Activity() {
         val personnelNumber:String="",
         val seniorityDaily:Long=0L,
         val maritalAllowance:Long=0L,
-        val nonSubjectBenefits:Long=0L
+        val nonSubjectBenefits:Long=0L,
+        val completed:Boolean=false
     )
 
     private val store by lazy { MainActivity.Store(this) }
@@ -463,6 +464,7 @@ class WorkDetailActivity : Activity() {
             put("seniority_daily",computed.seniorityDaily)
             put("marital_allowance",computed.maritalAllowance)
             put("non_subject_benefits",computed.nonSubjectBenefits)
+            put("work_detail_completed",1)
         }
         try {
             db.beginTransaction()
@@ -492,7 +494,8 @@ class WorkDetailActivity : Activity() {
             """SELECT i.id,i.employee_id,COALESCE(e.first_name,''),
                       COALESCE(e.last_name,''),COALESCE(e.insurance_no,''),
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
-                      i.seniority_daily,i.marital_allowance,i.non_subject_benefits
+                      i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
+                      i.work_detail_completed
                FROM insurance_list_items i LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.id=? AND i.list_id=?""",
             arrayOf(id.toString(),list.id.toString())
@@ -502,7 +505,7 @@ class WorkDetailActivity : Activity() {
                 "${c.getString(2)} ${c.getString(3)}",
                 c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                 if(c.isNull(8))null else c.getLong(8),"",
-                c.getLong(9),c.getLong(10),c.getLong(11)
+                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1
             ))
         }
     }
@@ -546,7 +549,7 @@ class WorkDetailActivity : Activity() {
                 else->SuraUi.pastel
             }
             this.background=shape(background,7,if(chosen)Color.rgb(55,128,210) else 0)
-            val widths=listOf(148,105,65,132,132,147,120)
+            val widths=listOf(148,105,65,132,132,147,120,112)
             columns.forEachIndexed { n,value->addView(cell(value,widths[n],header)) }
             if(callback!=null){
                 SuraUi.touch(this@WorkDetailActivity,this,7)
@@ -585,9 +588,10 @@ class WorkDetailActivity : Activity() {
         val sx=tableScroll.scrollX
         table.removeAllViews()
         table.addView(tableRow(
-            listOf("کارمند","شماره بیمه","روز","مزد روزانه","مزایای مشمول","جمع مشمول","غیرمشمول"),header=true))
+            listOf("کارمند","شماره بیمه","روز","مزد روزانه","مزایای مشمول","جمع مشمول","غیرمشمول","وضعیت"),header=true))
         var visible=0
         var people=0L
+        var completedPeople=0L
         var daysTotal=0L
         var wagesTotal=0L
         var benefitsTotal=0L
@@ -603,7 +607,8 @@ class WorkDetailActivity : Activity() {
                       COALESCE(e.last_name,''),COALESCE(e.insurance_no,''),
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       COALESCE(e.personnel_no,''),
-                      i.seniority_daily,i.marital_allowance,i.non_subject_benefits
+                      i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
+                      i.work_detail_completed
                FROM insurance_list_items i
                LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.last_name,e.first_name,i.id""",
@@ -614,11 +619,12 @@ class WorkDetailActivity : Activity() {
                     "${c.getString(2)} ${c.getString(3)}".trim(),
                     c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                     if(c.isNull(8))null else c.getLong(8),c.getString(9),
-                    c.getLong(10),c.getLong(11),c.getLong(12))
+                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1)
                 val incompatible=item.workshopId!=list.workshopId
                 if(incompatible)mismatch++
                 try {
                     people=Math.addExact(people,1L)
+                    if(item.completed)completedPeople=Math.addExact(completedPeople,1L)
                     daysTotal=Math.addExact(daysTotal,item.days.toLong())
                     wagesTotal=Math.addExact(wagesTotal,
                         Math.multiplyExact(item.days.toLong(),item.dailyWage))
@@ -648,7 +654,8 @@ class WorkDetailActivity : Activity() {
                     amount(item.dailyWage),
                     totals.first,
                     totals.second,
-                    amount(item.nonSubjectBenefits)
+                    amount(item.nonSubjectBenefits),
+                    if(item.completed)"تکمیل‌شده" else "نیازمند تکمیل"
                 ),chosen=selectedItemId==item.id,index=visible,invalid=incompatible,
                     callback={selectItem(item)}))
                 visible++
@@ -658,11 +665,12 @@ class WorkDetailActivity : Activity() {
             if(needle.isEmpty())"برای این لیست هنوز ریزکارکردی ثبت نشده است."
                 else "نتیجه‌ای مطابق جست‌وجو پیدا نشد.",
             13f,muted).apply {setPadding(dp(10),dp(19),dp(10),dp(19))})
-        rowsCount.text="${visible} ردیف نمایش داده‌شده  •  ${people} کارمند در لیست"
+        rowsCount.text="${visible} ردیف نمایش داده‌شده  •  ${people} کارمند  •  ${completedPeople} تکمیل‌شده"
         tableScroll.post {tableScroll.scrollTo(sx,0)}
         summary.removeAllViews()
         summary.addView(infoRows(listOf(
             "تعداد کارکنان لیست" to people.toString(),
+            "وضعیت تکمیل ریزکارکرد" to "$completedPeople از $people نفر",
             "جمع روزهای کارکرد" to daysTotal.toString(),
             "جمع دستمزد ماهانه" to (if(overflow)"خطای محاسبات" else "${amount(wagesTotal)} ریال"),
             "سایر مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(benefitsTotal)} ریال"),
