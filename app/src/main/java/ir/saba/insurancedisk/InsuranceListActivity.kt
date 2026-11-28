@@ -705,7 +705,7 @@ class InsuranceListActivity : Activity() {
                 else "لیست و تمام ریزکارکردها کپی شدند")
         }catch(ex:Exception){
             if(db.inTransaction())db.endTransaction()
-            msg("کپی انجام نشد: \u0024{ex.message ?: "خطای پایگاه داده"}")
+            msg("کپی انجام نشد: ${ex.message ?: "خطای پایگاه داده"}")
         }
     }
 
