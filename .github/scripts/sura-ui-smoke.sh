@@ -2,7 +2,7 @@
 set -euo pipefail
 mkdir -p ui-artifacts
 PACKAGE="ir.saba.insurancedisk"
-APK="app/build/outputs/apk/debug/app-debug.apk"
+APK="${APK_PATH:-app/build/outputs/apk/debug/app-debug.apk}"
 # CI emulators can report boot-completed before package verification and UI services settle.
 # Keep the verification checks strict while making infrastructure readiness deterministic.
 adb wait-for-device
