@@ -1,5 +1,6 @@
 # CI trigger refresh: verify signed release pipeline
 # Trigger release verification after API compatibility fix
+# Ensure the signed Release workflow runs for the corrected source revision
 name: SURA signed Release build and UI verification
 
 on:
