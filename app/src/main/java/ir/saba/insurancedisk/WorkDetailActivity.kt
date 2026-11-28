@@ -681,7 +681,10 @@ class WorkDetailActivity : Activity() {
         var seniorityTotal=0L
         var maritalTotal=0L
         var nonSubjectTotal=0L
+        var subjectNonrecurringTotal=0L
         var grandTotal=0L
+        var grossTotal=0L
+        var rowNumber=0
         var mismatch=0
         var overflow=false
         val needle=EmployeeRules.normalizeDigits(query.trim())
@@ -700,6 +703,7 @@ class WorkDetailActivity : Activity() {
             arrayOf(list.id.toString())
         ).use{c->
             while(c.moveToNext()){
+                rowNumber++
                 val item=Item(c.getLong(0),c.getLong(1),
                     "${c.getString(2)} ${c.getString(3)}".trim(),
                     c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
@@ -719,8 +723,10 @@ class WorkDetailActivity : Activity() {
                         Math.multiplyExact(item.days.toLong(),item.seniorityDaily))
                     maritalTotal=Math.addExact(maritalTotal,item.maritalAllowance)
                     nonSubjectTotal=Math.addExact(nonSubjectTotal,item.nonSubjectBenefits)
+                    subjectNonrecurringTotal=Math.addExact(subjectNonrecurringTotal,item.subjectNonrecurring)
                     grandTotal=Math.addExact(Math.addExact(
-                        Math.addExact(wagesTotal,benefitsTotal),seniorityTotal),maritalTotal)
+                        Math.addExact(Math.addExact(wagesTotal,benefitsTotal),seniorityTotal),maritalTotal),subjectNonrecurringTotal)
+                    grossTotal=Math.addExact(grandTotal,nonSubjectTotal)
                 }catch(ex:ArithmeticException){overflow=true}
                 val name=item.name.ifEmpty{"کارمند ناموجود"}
                 if(!WorkDetailRules.matchesSearch(
@@ -734,7 +740,7 @@ class WorkDetailActivity : Activity() {
                         Math.multiplyExact(item.days.toLong(),Math.addExact(item.dailyWage,item.seniorityDaily)),extra)))
                 }catch(ex:ArithmeticException){Pair("خطای محاسبه","خطای محاسبه")}
                 table.addView(tableRow(listOf(
-                    (visible+1).toString(),
+                    rowNumber.toString(),
                     name,
                     item.insurance,
                     item.days.toString(),
@@ -760,12 +766,13 @@ class WorkDetailActivity : Activity() {
             "تعداد کارکنان لیست" to people.toString(),
             "وضعیت تکمیل ریزکارکرد" to "$completedPeople از $people نفر",
             "جمع روزهای کارکرد" to daysTotal.toString(),
-            "جمع دستمزد ماهانه" to (if(overflow)"خطای محاسبات" else "${amount(wagesTotal)} ریال"),
+            "جمع دستمزد ماهانه مشمول" to (if(overflow)"خطای محاسبات" else "${amount(wagesTotal+seniorityTotal)} ریال"),
             "سایر مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(benefitsTotal)} ریال"),
             "جمع پایه سنوات" to (if(overflow)"خطای محاسبات" else "${amount(seniorityTotal)} ریال"),
             "جمع حق تأهل" to (if(overflow)"خطای محاسبات" else "${amount(maritalTotal)} ریال"),
-            "جمع مزایای غیرمشمول" to (if(overflow)"خطای محاسبات" else "${amount(nonSubjectTotal)} ریال"),
-            "جمع دستمزد و مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(grandTotal)} ریال")
+            "مزایای مشمول غیرمستمر" to (if(overflow)"خطای محاسبات" else "${amount(subjectNonrecurringTotal)} ریال"),
+            "جمع دستمزد و مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(grandTotal)} ریال"),
+            "جمع پرداختی با مزایای غیرمشمول" to (if(overflow)"خطای محاسبات" else "${amount(grossTotal)} ریال")
         )))
         if(mismatch>0)summary.addView(label(
             "هشدار: $mismatch ردیف قدیمی به کارمند این کارگاه متصل نیست. برای جلوگیری از تغییر نادرست سوابق، ویرایش این ردیف‌ها محدود شده است.",
