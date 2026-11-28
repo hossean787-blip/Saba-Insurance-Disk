@@ -307,9 +307,9 @@ class InsuranceListActivity : Activity() {
     private fun updateWorkshopInfo(savedContractRow:String?=null){
         if(!::workshopEmployerInfo.isInitialized)return
         val workshop=workshops.getOrNull(workshopField.selectedItemPosition-1)
-        workshopEmployerInfo.text="نام کارفرما: ${workshop?.employer?.takeIf{it.isNotBlank()} ?: \"—\"}"
-        workshopAddressInfo.text="آدرس کارگاه: ${workshop?.address?.takeIf{it.isNotBlank()} ?: \"—\"}"
-        val row=workshop?.contractRow?.trim()?.takeUnless{it.isEmpty()||it==\"000\"}
+        workshopEmployerInfo.text="نام کارفرما: ${workshop?.employer?.takeIf{it.isNotBlank()} ?: "—"}"
+        workshopAddressInfo.text="آدرس کارگاه: ${workshop?.address?.takeIf{it.isNotBlank()} ?: "—"}"
+        val row=workshop?.contractRow?.trim()?.takeUnless{it.isEmpty()||it=="000"}
         val options=if(row==null) listOf("بدون ردیف پیمان") else listOf("بدون ردیف پیمان",row)
         contractRowField.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,options)
         val storedRow=savedContractRow ?: selectedId?.let{listId->
