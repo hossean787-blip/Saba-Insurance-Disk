@@ -51,6 +51,7 @@ class MainActivity : Activity() {
             db.execSQL("CREATE TABLE insurance_lists (id INTEGER PRIMARY KEY AUTOINCREMENT, workshop_id INTEGER NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL, list_number INTEGER NOT NULL DEFAULT 1, contract_row TEXT NOT NULL DEFAULT '', UNIQUE(workshop_id,year,month))")
             db.execSQL("CREATE TABLE insurance_list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER NOT NULL, employee_id INTEGER NOT NULL, days INTEGER NOT NULL, daily_wage INTEGER NOT NULL, benefits INTEGER NOT NULL DEFAULT 0, work_detail_completed INTEGER NOT NULL DEFAULT 0, hardship_eligible INTEGER NOT NULL DEFAULT 0, UNIQUE(list_id,employee_id))")
             addPayrollV6(db)
+            addWorkDetailV10(db)
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if(oldVersion<2) {
