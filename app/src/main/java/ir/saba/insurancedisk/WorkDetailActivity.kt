@@ -189,6 +189,9 @@ class WorkDetailActivity : Activity() {
                 lists.map { "${it.workshop}  •  ${two(it.year%100)}/${two(it.month)}  •  ${two(it.number)}" }
             )
         }
+        val requestedListId=intent.getLongExtra("list_id",-1L)
+        val requestedIndex=lists.indexOfFirst{it.id==requestedListId}
+        if(requestedIndex>=0)listPicker.setSelection(requestedIndex)
         root.addView(frame("کارگاه، دوره و شماره لیست",listPicker),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(14)})
 
