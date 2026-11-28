@@ -39,6 +39,8 @@ internal object SuraUi {
     val gold: Int=Color.rgb(235,203,144)          // SURA Gold #EBCB90
     val white: Int=Color.WHITE
     val danger: Int=Color.rgb(170,52,61)
+    val warning: Int=Color.rgb(151,88,37)
+    val warningSoft: Int=Color.rgb(255,240,229)
     val good: Int=Color.rgb(36,129,106)
 
     fun dp(activity:Activity,value:Int):Int =
