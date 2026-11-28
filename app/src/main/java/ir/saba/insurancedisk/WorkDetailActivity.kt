@@ -685,7 +685,6 @@ class WorkDetailActivity : Activity() {
         var grandTotal=0L
         var grossTotal=0L
         var rowNumber=0
-        var mismatch=0
         var overflow=false
         val needle=EmployeeRules.normalizeDigits(query.trim())
         store.readableDatabase.rawQuery(
@@ -711,7 +710,6 @@ class WorkDetailActivity : Activity() {
                     c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1,c.getInt(14)==1,
                     c.getString(15) ?: "",c.getString(16) ?: "",c.getLong(17),
                     c.getString(18) ?: "",c.getString(19) ?: "")
-                val incompatible=false
                 try {
                     people=Math.addExact(people,1L)
                     if(item.completed)completedPeople=Math.addExact(completedPeople,1L)
@@ -750,7 +748,7 @@ class WorkDetailActivity : Activity() {
                     amount(item.nonSubjectBenefits),
                     if(item.completed)"تکمیل‌شده" else "نیازمند تکمیل",
                     if(item.hardshipEligible)"بله" else "خیر"
-                ),chosen=selectedItemId==item.id,index=visible,invalid=incompatible,
+                ),chosen=selectedItemId==item.id,index=visible,
                     callback={selectItem(item)}))
                 visible++
             }
@@ -774,9 +772,6 @@ class WorkDetailActivity : Activity() {
             "جمع دستمزد و مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(grandTotal)} ریال"),
             "جمع پرداختی با مزایای غیرمشمول" to (if(overflow)"خطای محاسبات" else "${amount(grossTotal)} ریال")
         )))
-        if(mismatch>0)summary.addView(label(
-            "هشدار: $mismatch ردیف قدیمی به کارمند این کارگاه متصل نیست. برای جلوگیری از تغییر نادرست سوابق، ویرایش این ردیف‌ها محدود شده است.",
-            12f,danger).apply{setPadding(dp(6),dp(11),dp(6),dp(6))})
         if(overflow)summary.addView(label(
             "جمع مبالغ از محدوده عددی مجاز بیشتر است؛ داده‌ها باید بررسی شوند.",
             12f,danger))
