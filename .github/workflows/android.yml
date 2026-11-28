@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, fix/monthly-list-work-detail-entry, feature/monthly-copy-and-prorated-benefits]
+  pull_request:
+    branches: [fix/monthly-list-work-detail-entry]
+
 
 jobs:
   build:
