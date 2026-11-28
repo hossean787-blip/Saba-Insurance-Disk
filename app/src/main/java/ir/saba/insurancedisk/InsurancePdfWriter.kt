@@ -5,11 +5,13 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.os.Build
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,12 +75,14 @@ internal object InsurancePdfWriter {
                 typeface=Typeface.create("sans-serif",if(bold)Typeface.BOLD else Typeface.NORMAL)
                 isSubpixelText=true
             }
-            return StaticLayout.Builder.obtain(content,0,content.length,p,width.toInt().coerceAtLeast(1))
+            val builder=StaticLayout.Builder.obtain(content,0,content.length,p,width.toInt().coerceAtLeast(1))
                 .setAlignment(if(center)Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setIncludePad(false)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
-                .build()
+            if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q) {
+                builder.setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
+            }
+            return builder.build()
         }
         private fun text(
             value:String,x:Float,top:Float,width:Float,
