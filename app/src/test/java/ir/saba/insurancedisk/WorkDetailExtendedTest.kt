@@ -28,6 +28,15 @@ class WorkDetailExtendedTest {
         assertEquals(200_755_510L,r.grossTotal)
         assertEquals(13_982_885L,r.insuredShare)
     }
+    @Test fun proratesMonthlyAllowancesUsingActualCalendarDays(){
+        assertEquals(26_000_000L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,15,1,1405))
+        assertEquals(2_500_000L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,15,7,1405))
+        assertEquals(50_322_580L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,30,1,1405))
+        assertEquals(4_838_709L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,30,1,1405))
+        assertEquals(52_000_000L,WorkDetailRules.prorateMonthlyAmount(52_000_000L,31,1,1405))
+        assertEquals(5_000_000L,WorkDetailRules.prorateMonthlyAmount(5_000_000L,31,1,1405))
+        assertNull(WorkDetailRules.prorateMonthlyAmount(52_000_000L,31,7,1405))
+    }
     @Test fun refusesNegativeNonnumericAndOverflow(){
         assertNull(WorkDetailRules.calculateExtended("1","100","0","-1","0","0","0",1))
         assertNull(WorkDetailRules.calculateExtended("1","100","0","0","x","0","0",1))
