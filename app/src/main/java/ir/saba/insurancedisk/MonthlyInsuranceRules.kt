@@ -11,7 +11,8 @@ import java.math.BigInteger
 internal data class MonthlyInsuranceEntry(
     val days:Int,val dailyWage:Long,val benefits:Long,
     val seniorityDaily:Long=0L,val maritalAllowance:Long=0L,
-    val nonSubjectBenefits:Long=0L
+    val nonSubjectBenefits:Long=0L,
+    val hardshipEligible:Boolean=false
 )
 internal data class MonthlyInsuranceTotals(
     val people:Int,
@@ -27,6 +28,7 @@ internal data class MonthlyInsuranceTotals(
     val insured:Long,
     val employer:Long,
     val unemployment:Long,
+    val hardshipPremium:Long,
     val approvedEmployerRelief:Long,
     val employerPayable:Long,
     val totalPayable:Long,
@@ -79,7 +81,7 @@ internal object MonthlyInsuranceRules {
         val maxDaily=Math.multiplyExact(minimum,7L)
         var days=0L;var wages=0L;var seniority=0L;var marital=0L
         var benefits=0L;var nonSubject=0L;var gross=0L;var capped=0L
-        var insured=0L;var employer=0L;var unemployment=0L
+        var insured=0L;var employer=0L;var unemployment=0L;var hardshipPremium=0L
         val warnings=mutableListOf<String>()
         entries.forEachIndexed{index,entry->
             val row=index+1
@@ -110,14 +112,15 @@ internal object MonthlyInsuranceRules {
             insured=Math.addExact(insured,roundRate(basis,insuredRate))
             employer=Math.addExact(employer,roundRate(basis,employerRate))
             unemployment=Math.addExact(unemployment,roundRate(basis,unemploymentRate))
+            if(entry.hardshipEligible)hardshipPremium=Math.addExact(hardshipPremium,roundRate(basis,400))
         }
         require(employerRelief<=employer) {
             "معافیت ثبت‌شده نمی‌تواند از کل سهم کارفرما بیشتر باشد"
         }
         val payable=Math.subtractExact(employer,employerRelief)
-        val due=Math.addExact(Math.addExact(insured,payable),unemployment)
+        val due=Math.addExact(Math.addExact(Math.addExact(insured,payable),unemployment),hardshipPremium)
         return MonthlyInsuranceTotals(entries.size,days,wages,seniority,marital,benefits,
             nonSubject,gross,capped,Math.subtractExact(gross,capped),insured,employer,
-            unemployment,employerRelief,payable,due,warnings)
+            unemployment,hardshipPremium,employerRelief,payable,due,warnings)
     }
 }
