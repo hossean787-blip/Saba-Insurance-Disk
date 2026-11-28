@@ -439,6 +439,10 @@ class InsuranceListActivity : Activity() {
     }
     private fun showDetails(id:Long){
         details.removeAllViews()
+        details.addView(action("مدیریت ریزکارکرد این لیست","↗"){
+            startActivity(android.content.Intent(this,WorkDetailActivity::class.java)
+                .putExtra("list_id",id))
+        },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         data class Config(
             val year:Int,val month:Int,val rate:Double,
             val insured:Int,val employer:Int,val unemployment:Int,
@@ -645,6 +649,14 @@ class InsuranceListActivity : Activity() {
                     if(db.update("insurance_lists",values,"id=?",arrayOf(oldId.toString()))!=1)
                         throw IllegalStateException("لیست موردنظر یافت نشد")
                     oldId
+                }
+                if(oldId==null){
+                    val newListId=saved ?: throw IllegalStateException("شناسه لیست ایجاد نشد")
+                    db.execSQL("""INSERT OR IGNORE INTO insurance_list_items(
+                            list_id,employee_id,days,daily_wage,benefits,seniority_daily,
+                            marital_allowance,non_subject_benefits,work_detail_completed)
+                        SELECT ?,id,0,0,0,0,0,0,0 FROM employees WHERE workshop_id=?""",
+                        arrayOf(newListId,workshop.id))
                 }
                 db.setTransactionSuccessful()
             }finally{db.endTransaction()}
