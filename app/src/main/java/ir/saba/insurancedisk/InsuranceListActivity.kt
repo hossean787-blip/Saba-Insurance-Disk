@@ -312,7 +312,11 @@ class InsuranceListActivity : Activity() {
         val row=workshop?.contractRow?.trim()?.takeUnless{it.isEmpty()||it==\"000\"}
         val options=if(row==null) listOf("بدون ردیف پیمان") else listOf("بدون ردیف پیمان",row)
         contractRowField.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,options)
-        val wanted=savedContractRow?.trim().orEmpty()
+        val storedRow=savedContractRow ?: selectedId?.let{listId->
+            store.readableDatabase.rawQuery("SELECT contract_row FROM insurance_lists WHERE id=?",
+                arrayOf(listId.toString())).use{c->if(c.moveToFirst())c.getString(0) ?: "" else ""}
+        }
+        val wanted=storedRow?.trim().orEmpty()
         contractRowField.setSelection(options.indexOf(wanted).takeIf{it>=0} ?: 0)
     }
     private fun startNew(){
@@ -466,12 +470,12 @@ class InsuranceListActivity : Activity() {
         val result=mutableListOf<MonthlyInsuranceEntry>()
         store.readableDatabase.rawQuery(
             """SELECT days,daily_wage,benefits,seniority_daily,marital_allowance,
-                      non_subject_benefits FROM insurance_list_items
+                      non_subject_benefits,hardship_eligible FROM insurance_list_items
                WHERE list_id=? ORDER BY id""",arrayOf(id.toString())
         ).use{c->while(c.moveToNext()){
             result.add(MonthlyInsuranceEntry(
                 c.getInt(0),c.getLong(1),c.getLong(2),
-                c.getLong(3),c.getLong(4),c.getLong(5)))
+                c.getLong(3),c.getLong(4),c.getLong(5),c.getInt(6)==1))
         }}
         return result
     }
@@ -572,12 +576,12 @@ class InsuranceListActivity : Activity() {
                     "${amount(premium.employer)} ریال",
                 "بیمه بیکاری (${MonthlyInsuranceRules.formatRate(config.unemployment)}٪)" to
                     "${amount(premium.unemployment)} ریال",
-                "حق بیمه مشاغل سخت و زیان‌آور (۴٪)" to "نیازمند تعیین کارکنان مشمول",
+                "حق بیمه مشاغل سخت و زیان‌آور (۴٪)" to "${amount(premium.hardshipPremium)} ریال",
                 "معافیت تأییدشده سهم کارفرما" to
                     "${amount(premium.approvedEmployerRelief)} ریال",
                 "سهم پرداختنی کارفرما پس از معافیت" to
                     "${amount(premium.employerPayable)} ریال",
-                "جمع حق بیمه قابل پرداخت (بدون ۴٪ سخت و زیان‌آور)" to "${amount(premium.totalPayable)} ریال"
+                "جمع حق بیمه قابل پرداخت" to "${amount(premium.totalPayable)} ریال"
             ))
             premium.warnings.forEach{warning->
                 details.addView(label("⚠ $warning",12f,Color.rgb(166,55,45)).apply{
@@ -585,7 +589,7 @@ class InsuranceListActivity : Activity() {
                 })
             }
             details.addView(label(
-                "معافیت فقط بر مبنای مبلغ تأییدشده اعمال می‌شود. سهم ۴٪ مشاغل سخت بدهی جداگانه است و در لیست عادی محاسبه نمی‌شود.",
+                "۴٪ فقط برای ردیف‌هایی محاسبه می‌شود که در ریزکارکرد، مشمولیت سخت و زیان‌آور آن‌ها با تأیید مرجع قانونی علامت خورده باشد. معافیت نیز فقط بر مبنای مبلغ تأییدشده اعمال می‌شود.",
                 12f,Color.rgb(151,88,37)).apply{setPadding(dp(7),dp(13),dp(7),dp(13))})
         }catch(ex:IllegalArgumentException){
             details.addView(label("نیازمند اصلاح یا تأیید: ${ex.message}",
