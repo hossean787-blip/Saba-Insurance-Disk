@@ -6,12 +6,10 @@ internal object WorkDetailRules {
     data class ExtendedCalculation(
         val days:Int,val dailyWage:Long,val benefits:Long,
         val seniorityDaily:Long,val maritalAllowance:Long,
-        val nonSubjectBenefits:Long,val subjectTotal:Long,val grossTotal:Long
-    ){
-        val seniorityMonthly:Long get()=Math.multiplyExact(days.toLong(),seniorityDaily)
-        val subjectAllowances:Long get()=Math.addExact(
-            Math.addExact(benefits,seniorityMonthly),maritalAllowance)
-    }
+        val nonSubjectBenefits:Long,val subjectNonrecurringBenefits:Long,
+        val wageMonthly:Long,val subjectAllowances:Long,
+        val subjectTotal:Long,val grossTotal:Long,val insuredShare:Long
+    )
 
     fun <T> fromPlaceholder(items:List<T>,selectedIndex:Int):T? =
         if(selectedIndex<=0)null else items.getOrNull(selectedIndex-1)
@@ -44,7 +42,8 @@ internal object WorkDetailRules {
     fun calculateExtended(
         days:String,dailyWage:String,benefits:String,
         seniorityDaily:String,maritalAllowance:String,nonSubjectBenefits:String,
-        month:Int,year:Int?=null
+        subjectNonrecurringBenefits:String,month:Int,year:Int?=null,
+        insuredRateBps:Int=700
     ):ExtendedCalculation? {
         val base=calculate(days,dailyWage,benefits,month,year) ?:return null
         val seniority=parseNonnegative(seniorityDaily) ?:return null
