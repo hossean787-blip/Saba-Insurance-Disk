@@ -26,7 +26,8 @@ class WorkDetailActivity : Activity() {
         val seniorityDaily:Long=0L,
         val maritalAllowance:Long=0L,
         val nonSubjectBenefits:Long=0L,
-        val completed:Boolean=false
+        val completed:Boolean=false,
+        val hardshipEligible:Boolean=false
     )
 
     private val store by lazy { MainActivity.Store(this) }
@@ -47,6 +48,7 @@ class WorkDetailActivity : Activity() {
     private lateinit var seniorityField:EditText
     private lateinit var maritalField:EditText
     private lateinit var nonSubjectField:EditText
+    private lateinit var hardshipField:CheckBox
     private lateinit var preview:TextView
     private lateinit var formStatus:TextView
     private lateinit var table:LinearLayout
@@ -286,7 +288,14 @@ class WorkDetailActivity : Activity() {
         editor.addView(frame("حق تأهل ماهانه (ریال)",maritalField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
         editor.addView(frame("مزایای غیرمشمول (ریال)",nonSubjectField),
-            LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(11)})
+            LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        hardshipField=CheckBox(this).apply {
+            text="این کارمند در این ماه مشمول مشاغل سخت و زیان‌آور است (با تأیید مرجع قانونی)"
+            textSize=12.5f;setTextColor(ink)
+        }
+        editor.addView(hardshipField,LinearLayout.LayoutParams(-1,-2).apply {
+            bottomMargin=dp(8)
+        })
         editor.addView(label(
             "راهنمای ۱۴۰۵: پایه سنوات روزانه ۱۶۶٬۶۶۷ ریال برای افراد واجد شرایط؛ حق تأهل ماهانه ۵٬۰۰۰٬۰۰۰ ریال. مبالغ مطابق وضعیت فرد وارد شود.",
             11.5f,muted).apply{setPadding(dp(6),0,dp(6),dp(13))})
@@ -359,6 +368,7 @@ class WorkDetailActivity : Activity() {
         seniorityField.isEnabled=value
         maritalField.isEnabled=value
         nonSubjectField.isEnabled=value
+        hardshipField.isEnabled=value
         updatePreview()
     }
     private fun resetForm() {
@@ -372,6 +382,7 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText("")
         maritalField.setText("")
         nonSubjectField.setText("")
+        hardshipField.isChecked=false
         enableEdit(false)
         formStatus.text=if(employees.isEmpty())
             "در این کارگاه کارمندی ثبت نشده است؛ ابتدا در بخش کارکنان، کارگاه فرد را انتخاب کنید."
@@ -387,6 +398,7 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText("0")
         maritalField.setText("0")
         nonSubjectField.setText("0")
+        hardshipField.isChecked=false
         formStatus.text="کارمند و ارقام ماهانه را وارد کنید، سپس «ثبت» را بزنید."
     }
     private fun editItem() {
@@ -409,6 +421,7 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText(item.seniorityDaily.toString())
         maritalField.setText(item.maritalAllowance.toString())
         nonSubjectField.setText(item.nonSubjectBenefits.toString())
+        hardshipField.isChecked=item.hardshipEligible
         val index=employees.indexOfFirst{it.id==item.employeeId}
         employeePicker.setSelection(index+1)
         enableEdit(false)
@@ -468,6 +481,7 @@ class WorkDetailActivity : Activity() {
             put("marital_allowance",computed.maritalAllowance)
             put("non_subject_benefits",computed.nonSubjectBenefits)
             put("work_detail_completed",1)
+            put("hardship_eligible",if(hardshipField.isChecked)1 else 0)
         }
         try {
             db.beginTransaction()
@@ -498,7 +512,7 @@ class WorkDetailActivity : Activity() {
                       COALESCE(e.last_name,''),COALESCE(e.insurance_no,''),
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
-                      i.work_detail_completed
+                      i.work_detail_completed,i.hardship_eligible
                FROM insurance_list_items i LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.id=? AND i.list_id=?""",
             arrayOf(id.toString(),list.id.toString())
@@ -508,7 +522,7 @@ class WorkDetailActivity : Activity() {
                 "${c.getString(2)} ${c.getString(3)}",
                 c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                 if(c.isNull(8))null else c.getLong(8),"",
-                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1
+                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1,c.getInt(13)==1
             ))
         }
     }
@@ -552,7 +566,7 @@ class WorkDetailActivity : Activity() {
                 else->SuraUi.pastel
             }
             this.background=shape(background,7,if(chosen)Color.rgb(55,128,210) else 0)
-            val widths=listOf(148,105,65,132,132,147,120,112)
+            val widths=listOf(148,105,65,132,132,147,120,112,135)
             columns.forEachIndexed { n,value->addView(cell(value,widths[n],header)) }
             if(callback!=null){
                 SuraUi.touch(this@WorkDetailActivity,this,7)
@@ -591,7 +605,7 @@ class WorkDetailActivity : Activity() {
         val sx=tableScroll.scrollX
         table.removeAllViews()
         table.addView(tableRow(
-            listOf("کارمند","شماره بیمه","روز","مزد روزانه","مزایای مشمول","جمع مشمول","غیرمشمول","وضعیت"),header=true))
+            listOf("کارمند","شماره بیمه","روز","مزد روزانه","مزایای مشمول","جمع مشمول","غیرمشمول","وضعیت","سخت و زیان‌آور"),header=true))
         var visible=0
         var people=0L
         var completedPeople=0L
@@ -611,7 +625,7 @@ class WorkDetailActivity : Activity() {
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       COALESCE(e.personnel_no,''),
                       i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
-                      i.work_detail_completed
+                      i.work_detail_completed,i.hardship_eligible
                FROM insurance_list_items i
                LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.last_name,e.first_name,i.id""",
@@ -622,7 +636,7 @@ class WorkDetailActivity : Activity() {
                     "${c.getString(2)} ${c.getString(3)}".trim(),
                     c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                     if(c.isNull(8))null else c.getLong(8),c.getString(9),
-                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1)
+                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1,c.getInt(14)==1)
                 val incompatible=item.workshopId!=list.workshopId
                 if(incompatible)mismatch++
                 try {
@@ -658,7 +672,8 @@ class WorkDetailActivity : Activity() {
                     totals.first,
                     totals.second,
                     amount(item.nonSubjectBenefits),
-                    if(item.completed)"تکمیل‌شده" else "نیازمند تکمیل"
+                    if(item.completed)"تکمیل‌شده" else "نیازمند تکمیل",
+                    if(item.hardshipEligible)"بله" else "خیر"
                 ),chosen=selectedItemId==item.id,index=visible,invalid=incompatible,
                     callback={selectItem(item)}))
                 visible++
