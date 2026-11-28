@@ -351,6 +351,33 @@ class WorkDetailActivity : Activity() {
         }
         changeList()
     }
+    private fun insuredRate(listId:Long):Int = store.readableDatabase.rawQuery(
+        "SELECT insured_rate_bps FROM insurance_lists WHERE id=?",arrayOf(listId.toString())
+    ).use{if(it.moveToFirst())it.getInt(0) else 700}
+
+    private fun findEmployee(){
+        val options=arrayOf("جست‌وجو با شماره بیمه","جست‌وجو با نام خانوادگی")
+        AlertDialog.Builder(this).setTitle("روش پیدا کردن کارمند").setItems(options){_,which->
+            val input=EditText(this).apply{hint=if(which==0)"شماره بیمه" else "نام خانوادگی";setSingleLine(true)}
+            AlertDialog.Builder(this).setTitle(options[which]).setView(input)
+                .setPositiveButton("جست‌وجو"){_,_->
+                    val key=EmployeeRules.normalizeDigits(input.text.toString().trim())
+                    if(key.isBlank()){toast("عبارت جست‌وجو را وارد کنید");return@setPositiveButton}
+                    val matches=employees.filter{e->if(which==0)EmployeeRules.normalizeDigits(e.insurance).contains(key) else e.name.substringAfterLast(" ").contains(key,true)}
+                    if(matches.isEmpty()){toast("کارمندی پیدا نشد");return@setPositiveButton}
+                    AlertDialog.Builder(this).setTitle("انتخاب کارمند")
+                        .setItems(matches.map{"${it.name} • ${it.insurance}"}.toTypedArray()){_,index->
+                            val employee=matches[index]
+                            employeePicker.setSelection(employees.indexOfFirst{it.id==employee.id}+1)
+                            selectedEmployeeId=employee.id
+                            store.readableDatabase.rawQuery("SELECT COALESCE(job_title,''),COALESCE(job_code,'') FROM employees WHERE id=?",arrayOf(employee.id.toString())).use{c->
+                                if(c.moveToFirst())jobInfo.text="عنوان شغل: ${c.getString(0)}  |  کد شغل: ${c.getString(1)}"
+                            }
+                            formStatus.text="کارمند انتخاب شد؛ اطلاعات کارکرد را وارد کنید."
+                        }.setNegativeButton("انصراف",null).show()
+                }.setNegativeButton("انصراف",null).show()
+        }.setNegativeButton("انصراف",null).show()
+    }
     private fun changeList() {
         selectedItemId=null
         selectedEmployeeId=null
