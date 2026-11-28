@@ -44,7 +44,7 @@ internal object WorkDetailRules {
         val monthDays=maxDays(month,year)
         if(fullMonthAmount<0L || monthDays<=0 || days<0 || days>monthDays)return null
         return try {
-            Math.multiplyExact(fullMonthAmount,days.toLong())/monthDays.toLong()
+            (Math.multiplyExact(fullMonthAmount,days.toLong())+monthDays.toLong()/2L)/monthDays.toLong()
         }catch(ex:ArithmeticException){null}
     }
 
