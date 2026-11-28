@@ -646,6 +646,14 @@ class InsuranceListActivity : Activity() {
                         throw IllegalStateException("لیست موردنظر یافت نشد")
                     oldId
                 }
+                if(oldId==null){
+                    val newListId=saved ?: throw IllegalStateException("شناسه لیست ایجاد نشد")
+                    db.execSQL("""INSERT OR IGNORE INTO insurance_list_items(
+                            list_id,employee_id,days,daily_wage,benefits,seniority_daily,
+                            marital_allowance,non_subject_benefits,work_detail_completed)
+                        SELECT ?,id,0,0,0,0,0,0,0 FROM employees WHERE workshop_id=?""",
+                        arrayOf(newListId,workshop.id))
+                }
                 db.setTransactionSuccessful()
             }finally{db.endTransaction()}
             selectedId=saved
