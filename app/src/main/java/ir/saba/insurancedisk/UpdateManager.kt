@@ -32,7 +32,7 @@ internal object UpdateManager {
                 .setMessage("برای نصب نسخه جدید، اجازه «نصب برنامه‌های ناشناس» را برای سورا فعال کنید. این اجازه فقط برای نصب نسخه‌های رسمی همین برنامه استفاده می‌شود.")
                 .setPositiveButton("رفتن به تنظیمات") { _, _ ->
                     activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:\${activity.packageName}")))
+                        Uri.parse("package:${activity.packageName}")))
                 }
                 .setNegativeButton("انصراف", null)
                 .show()
@@ -75,7 +75,7 @@ internal object UpdateManager {
         }
         try {
             if (connection.responseCode !in 200..299)
-                throw IllegalStateException("سرور نسخه‌ها پاسخ مناسب نداد (\${connection.responseCode}).")
+                throw IllegalStateException("سرور نسخه‌ها پاسخ مناسب نداد (${connection.responseCode}).")
             val json = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
             if (json.optBoolean("draft") || json.optBoolean("prerelease"))
                 throw IllegalStateException("نسخه پایدار منتشرشده‌ای پیدا نشد.")
@@ -91,7 +91,7 @@ internal object UpdateManager {
                     return Release(json.optString("tag_name", "نسخه جدید"), url, digest)
                 }
             }
-            throw IllegalStateException("فایل \$APK_NAME هنوز در آخرین انتشار رسمی قرار نگرفته است.")
+            throw IllegalStateException("فایل $APK_NAME هنوز در آخرین انتشار رسمی قرار نگرفته است.")
         } finally {
             connection.disconnect()
         }
@@ -157,7 +157,7 @@ internal object UpdateManager {
             activity.runOnUiThread {
                 AlertDialog.Builder(activity)
                     .setTitle("نسخه جدید سورا آماده است")
-                    .setMessage("نسخه: \${release.version}\\n\\nفایل معتبر است. برای نصب، ادامه دهید. اطلاعات ذخیره‌شده برنامه حفظ می‌شود.")
+                    .setMessage("نسخه: ${release.version}\n\nفایل معتبر است. برای نصب، ادامه دهید. اطلاعات ذخیره‌شده برنامه حفظ می‌شود.")
                     .setPositiveButton("دانلود و نصب") { _, _ ->
                         Thread {
                             try {
