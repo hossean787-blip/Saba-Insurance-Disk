@@ -1,6 +1,6 @@
 # CI trigger refresh: verify signed release pipeline
 # Trigger release verification after API compatibility fix
-# Ensure the signed Release workflow runs for the corrected source revision
+# Ensure the signed Release workflow runs for corrected source and resources
 name: SURA signed Release build and UI verification
 
 on:
@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/sura-release.yml'
       - '.github/scripts/sura-ui-smoke.sh'
+      - 'app/src/main/res/**'
 
 permissions:
   contents: read
