@@ -288,12 +288,12 @@ open class InsuranceReportActivity : Activity() {
         summaryPanel.addView(rowCard(values))
         summaryPanel.addView(label(
             "حق بیمه نرخ عادی برآوردی و مشروط به بررسی معافیت‌ها، مزایا و سقف مزد است. ۴٪ سختی کار در جمع ماهانه نیست. این گزارش جایگزین فایل دیسک قابل ارسال نیست.",
-            12f,SuraUi.warning
+            12f,Color.rgb(151,86,37)
         ).apply {setPadding(dp(8),dp(12),dp(8),dp(8))})
         if(data.warnings.isNotEmpty()){
             summaryPanel.addView(headline("هشدارهای اطلاعاتی"))
             data.warnings.take(12).forEach { warning->
-                summaryPanel.addView(label("• $warning",12f,SuraUi.danger).apply{
+                summaryPanel.addView(label("• $warning",12f,Color.rgb(163,59,47)).apply{
                     setPadding(dp(8),dp(5),dp(8),dp(5))
                 })
             }

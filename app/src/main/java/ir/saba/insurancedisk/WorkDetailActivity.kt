@@ -36,7 +36,7 @@ class WorkDetailActivity : Activity() {
     private val muted=SuraUi.muted
     private val pale=SuraUi.pastel
     private val border=SuraUi.line
-    private val danger=SuraUi.danger
+    private val danger=Color.rgb(164,68,40)
 
     private lateinit var root:LinearLayout
     private lateinit var listPicker:Spinner
@@ -102,7 +102,7 @@ class WorkDetailActivity : Activity() {
     }
     private fun frame(title:String,view:View)=LinearLayout(this).apply {
         orientation=LinearLayout.VERTICAL
-        background=shape(SuraUi.white,11,border)
+        background=shape(Color.rgb(251,253,255),11,border)
         setPadding(dp(9),dp(8),dp(9),dp(4))
         addView(label(title,12f,muted))
         addView(view,LinearLayout.LayoutParams(-1,dp(45)))
@@ -560,12 +560,12 @@ class WorkDetailActivity : Activity() {
             gravity=Gravity.CENTER_VERTICAL
             val background=when {
                 header->blue
-                invalid->SuraUi.warningSoft
-                chosen->SuraUi.pastel
+                invalid->Color.rgb(255,240,229)
+                chosen->Color.rgb(210,231,255)
                 index%2==0->Color.WHITE
                 else->SuraUi.pastel
             }
-            this.background=shape(background,7,if(chosen)SuraUi.primary else 0)
+            this.background=shape(background,7,if(chosen)Color.rgb(55,128,210) else 0)
             val widths=listOf(148,105,65,132,132,147,120,112,135)
             columns.forEachIndexed { n,value->addView(cell(value,widths[n],header)) }
             if(callback!=null){

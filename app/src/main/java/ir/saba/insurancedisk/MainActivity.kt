@@ -14,7 +14,7 @@ class MainActivity : Activity() {
     private lateinit var db: Store
     private lateinit var root: LinearLayout
     private var dashboardShownOnce=false
-    private val navy = SuraUi.charcoal
+    private val navy = Color.rgb(14,25,45)
 
     class Store(activity: Activity): SQLiteOpenHelper(activity,"insurance.db",null,9) {
         private fun addPayrollV6(db:SQLiteDatabase){
@@ -148,12 +148,12 @@ class MainActivity : Activity() {
         val heading=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         heading.addView(SuraUi.label(this,"سورا",30f,Color.WHITE,true))
         heading.addView(SuraUi.label(this,"دستیار لیست بیمه تأمین اجتماعی",12f,
-            SuraUi.calm).apply{setPadding(0,dp(5),0,0)})
+            Color.rgb(226,231,255)).apply{setPadding(0,dp(5),0,0)})
         brand.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
         val logo=ImageView(this).apply{
             setImageResource(R.drawable.sura_launcher)
             scaleType=ImageView.ScaleType.FIT_CENTER
-            background=SuraUi.surface(this@MainActivity,SuraUi.primaryDark,
+            background=SuraUi.surface(this@MainActivity,Color.rgb(71,76,169),
                 15,Color.TRANSPARENT)
             setPadding(dp(5),dp(5),dp(5),dp(5))
         }
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
         hero.addView(brand)
         hero.addView(SuraUi.label(this,
             "مدیریت دقیق کارگاه، کارکنان و لیست‌های ماهانه",
-            12.5f,SuraUi.calm).apply{setPadding(0,dp(19),0,dp(14))})
+            12.5f,Color.rgb(235,238,255)).apply{setPadding(0,dp(19),0,dp(14))})
         val cta=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL
             layoutDirection=View.LAYOUT_DIRECTION_RTL

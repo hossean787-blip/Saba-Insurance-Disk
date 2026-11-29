@@ -1,13 +1,12 @@
 <resources>
-    <style name="Theme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">@font/vazirmatn_regular</item>
-        <item name="android:colorAccent">#087D8A</item>
-        <item name="android:statusBarColor">#071F32</item>
+    <style name="Theme.Sura" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">#3944BC</item>
+        <item name="android:statusBarColor">#2C3E4C</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#F2F9FF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F6F7FD</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
-
-    <style name="Theme.Sura" parent="@style/Theme" />
 </resources>
