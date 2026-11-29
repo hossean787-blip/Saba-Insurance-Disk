@@ -122,13 +122,13 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
-          cores: 2
+          cores: 4
           emulator-boot-timeout: 1200
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 2048
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072
           script: bash .github/scripts/sura-ui-smoke.sh
       - name: Upload Release screenshots and diagnostics
         if: always()
