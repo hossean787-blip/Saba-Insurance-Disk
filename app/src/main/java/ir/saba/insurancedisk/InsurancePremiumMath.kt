@@ -30,7 +30,11 @@ internal object InsurancePremiumMath {
         return BigInteger.valueOf(base)
             .multiply(BigInteger.valueOf(percentage.toLong()))
             .add(BigInteger.valueOf(50L))
-            .divide(BigInteger.valueOf(100L)).longValueExact()
+            .divide(BigInteger.valueOf(100L)).also { rounded ->
+            require(rounded <= BigInteger.valueOf(Long.MAX_VALUE)) {
+                "حق بیمه از محدوده عددی قابل ذخیره خارج است"
+            }
+        }.toLong()
     }
 
     /** Round individual contributions to whole rials, then sum exactly. */

@@ -23,21 +23,24 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * SURA's own native Android design system.
- * The visual direction is indigo/charcoal; no third-party UI or assets are reused.
+ * Shared SURA design system, aligned with the SURA Invoice app palette.
+ * This file contains presentation tokens and reusable native components only.
  */
 internal object SuraUi {
-    val charcoal: Int=Color.rgb(44,62,76)        // #2C3E4C
-    val primary: Int=Color.rgb(57,68,188)       // #3944BC
-    val primaryDark: Int=Color.rgb(41,51,145)
-    val title: Int=Color.rgb(38,48,69)
-    val muted: Int=Color.rgb(109,119,142)
-    val canvas: Int=Color.rgb(246,247,253)
-    val line: Int=Color.rgb(227,230,243)
-    val pastel: Int=Color.rgb(238,239,255)
-    val calm: Int=Color.rgb(118,126,219)
+    val charcoal: Int=Color.rgb(7,31,50)          // SURA Midnight #071F32
+    val primary: Int=Color.rgb(8,125,138)        // SURA Teal #087D8A
+    val primaryDark: Int=Color.rgb(23,97,109)    // SURA Ocean #17616D
+    val title: Int=Color.rgb(18,53,75)           // SURA Navy #12354B
+    val muted: Int=Color.rgb(83,109,125)         // SURA Muted #536D7D
+    val canvas: Int=Color.rgb(242,249,255)       // SURA Canvas #F2F9FF
+    val line: Int=Color.rgb(216,230,236)          // SURA Edge #D8E6EC
+    val pastel: Int=Color.rgb(229,243,247)        // SURA Soft #E5F3F7
+    val calm: Int=Color.rgb(210,237,243)          // SURA OnDark #D2EDF3
+    val gold: Int=Color.rgb(235,203,144)          // SURA Gold #EBCB90
     val white: Int=Color.WHITE
-    val danger: Int=Color.rgb(186,73,77)
+    val danger: Int=Color.rgb(170,52,61)
+    val warning: Int=Color.rgb(151,88,37)
+    val warningSoft: Int=Color.rgb(255,240,229)
     val good: Int=Color.rgb(36,129,106)
 
     fun dp(activity:Activity,value:Int):Int =
@@ -54,7 +57,7 @@ internal object SuraUi {
         target.minimumHeight=dp(activity,48)
         target.isSoundEffectsEnabled=true
         target.foreground=RippleDrawable(
-            ColorStateList.valueOf(Color.argb(46,57,68,188)),null,
+            ColorStateList.valueOf(Color.argb(42,8,125,138)),null,
             surface(activity,Color.WHITE,corner,Color.TRANSPARENT)
         )
     }
@@ -89,7 +92,7 @@ internal object SuraUi {
     fun gradient(activity:Activity,radius:Int=22):GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(charcoal,primaryDark,primary)
+            intArrayOf(charcoal,primaryDark,charcoal)
         ).apply { cornerRadius=dp(activity,radius).toFloat() }
 
     fun label(
@@ -101,7 +104,7 @@ internal object SuraUi {
         setTextColor(color)
         gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
         textDirection=View.TEXT_DIRECTION_FIRST_STRONG
-        if(bold)setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD)
+        setTypeface(activity.resources.getFont(if(bold) R.font.vazirmatn_bold else R.font.vazirmatn_regular))
         includeFontPadding=true
     }
 
@@ -125,13 +128,13 @@ internal object SuraUi {
             layoutDirection=View.LAYOUT_DIRECTION_RTL
         }
         text.addView(label(activity,titleText,21f,white,true))
-        text.addView(label(activity,subtitle,11.5f,Color.rgb(220,226,255)).apply {
+        text.addView(label(activity,subtitle,11.5f,calm).apply {
             setPadding(0,dp(activity,6),0,0)
         })
         outer.addView(text,LinearLayout.LayoutParams(0,-2,1f))
         val iconBackground=LinearLayout(activity).apply {
             gravity=Gravity.CENTER
-            background=surface(activity,Color.rgb(75,82,187),17,Color.TRANSPARENT)
+            background=surface(activity,primaryDark,17,Color.TRANSPARENT)
         }
         iconBackground.addView(glyph(activity,icon,Color.WHITE,26))
         outer.addView(iconBackground,LinearLayout.LayoutParams(

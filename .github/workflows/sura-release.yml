@@ -1,0 +1,139 @@
+# CI trigger refresh: verify signed release pipeline
+# Trigger release verification after API compatibility fix
+# Ensure the signed Release workflow runs for corrected source and resources
+name: SURA signed Release build and UI verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - sura-ui-unification
+    paths:
+      - '.github/workflows/sura-release.yml'
+      - '.github/scripts/sura-ui-smoke.sh'
+      - 'app/src/main/res/**'
+      - 'app/src/main/java/**'
+      - 'app/build.gradle.kts'
+      - 'gradle/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sura-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Build signed Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android command-line tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl --fail --location --retry 3 --output /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q /tmp/cmdline-tools.zip -d /tmp
+          mv /tmp/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SABA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SABA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SABA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SABA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are incomplete. Configure SABA_KEYSTORE_BASE64, SABA_KEYSTORE_PASSWORD, SABA_KEY_ALIAS and SABA_KEY_PASSWORD in GitHub Actions secrets."
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/sura-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          {
+            echo "SABA_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "SABA_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "SABA_KEY_ALIAS=$KEY_ALIAS"
+            echo "SABA_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Run unit tests, lint and build Release
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Verify APK signature and package
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ir.saba.insurancedisk'"
+      - name: Upload signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SURA-InsuranceDisk-Release-${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  ui-smoke:
+    name: Install and verify Release on Android ${{ matrix.api }}
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+      APK_PATH: app/build/outputs/apk/release/app-release.apk
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download signed Release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: SURA-InsuranceDisk-Release-${{ github.run_number }}
+          path: app/build/outputs/apk/release
+      - name: Run emulator and assert Release UI navigation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072
+          script: bash .github/scripts/sura-ui-smoke.sh
+      - name: Upload Release screenshots and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SURA-Release-UI-${{ matrix.api }}-${{ github.run_number }}
+          path: ui-artifacts/
+          if-no-files-found: warn

@@ -94,7 +94,7 @@ class InsuranceListActivity : Activity() {
     private fun framed(title:String,control:View):LinearLayout =
         LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            background=bg(Color.rgb(251,253,255),11,border)
+            background=bg(SuraUi.white,11,border)
             setPadding(dp(9),dp(8),dp(9),dp(5))
             addView(label(title,12f,muted))
             addView(control,LinearLayout.LayoutParams(-1,dp(44)))
@@ -382,14 +382,14 @@ class InsuranceListActivity : Activity() {
         val widths=listOf(67,170,83,65,64,153)
         val color=when{
             header->blue
-            chosen->Color.rgb(210,231,255)
+            chosen->SuraUi.pastel
             index%2==0->Color.WHITE
             else->SuraUi.pastel
         }
         return LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_RTL
             gravity=Gravity.CENTER_VERTICAL
-            background=bg(color,7,if(chosen)Color.rgb(55,128,210) else 0)
+            background=bg(color,7,if(chosen)SuraUi.primary else 0)
             values.forEachIndexed{i,v->addView(tableCell(v,widths[i],header))}
             if(click!=null) {
                 setOnClickListener{click()}
@@ -431,7 +431,7 @@ class InsuranceListActivity : Activity() {
             }
         }catch(ex:Exception){
             listTable.addView(label("خطا در بارگذاری لیست‌ها؛ اطلاعات را بررسی کنید.",
-                14f,Color.rgb(166,55,45)).apply{setPadding(dp(12),dp(18),dp(12),dp(18))})
+                14f,SuraUi.danger).apply{setPadding(dp(12),dp(18),dp(12),dp(18))})
         }
         if(count==0)listTable.addView(label("لیستی برای نمایش پیدا نشد.",14f,muted).apply {
             setPadding(dp(12),dp(18),dp(12),dp(18))
@@ -546,14 +546,14 @@ class InsuranceListActivity : Activity() {
             if(!ordinary && !config.confirmed){
                 details.addView(label(
                     "نرخ اختصاصی کارگاه باید در فرم لیست با مستند معتبر تأیید شود؛ محاسبه پرداختی تا آن زمان متوقف است.",
-                    12f,Color.rgb(166,55,45)).apply{setPadding(dp(7),dp(10),dp(7),dp(10))})
+                    12f,SuraUi.danger).apply{setPadding(dp(7),dp(10),dp(7),dp(10))})
                 return
             }
             val standard=Triple(config.insured,config.employer,config.unemployment)==
                 Triple(700,2000,300)
             if(ordinary && !standard){
                 details.addView(label("نرخ عادی باید دقیقاً ۷، ۲۰ و ۳ درصد باشد.",
-                    12f,Color.rgb(166,55,45)))
+                    12f,SuraUi.danger))
                 return
             }
             val wanted=MonthlyInsuranceRules.rateBps(config.rate.toString())
@@ -561,7 +561,7 @@ class InsuranceListActivity : Activity() {
             if(!ordinary && (wanted==null || sumRates!=wanted)){
                 details.addView(label(
                     "جمع نرخ‌های ثبت‌شده با نرخ اختصاصی کارگاه یکسان نیست.",
-                    12f,Color.rgb(166,55,45)))
+                    12f,SuraUi.danger))
                 return
             }
             val premium=MonthlyInsuranceRules.calculate(
@@ -584,19 +584,19 @@ class InsuranceListActivity : Activity() {
                 "جمع حق بیمه قابل پرداخت" to "${amount(premium.totalPayable)} ریال"
             ))
             premium.warnings.forEach{warning->
-                details.addView(label("⚠ $warning",12f,Color.rgb(166,55,45)).apply{
+                details.addView(label("⚠ $warning",12f,SuraUi.danger).apply{
                     setPadding(dp(7),dp(5),dp(7),dp(5))
                 })
             }
             details.addView(label(
                 "۴٪ فقط برای ردیف‌هایی محاسبه می‌شود که در ریزکارکرد، مشمولیت سخت و زیان‌آور آن‌ها با تأیید مرجع قانونی علامت خورده باشد. معافیت نیز فقط بر مبنای مبلغ تأییدشده اعمال می‌شود.",
-                12f,Color.rgb(151,88,37)).apply{setPadding(dp(7),dp(13),dp(7),dp(13))})
+                12f,SuraUi.warning).apply{setPadding(dp(7),dp(13),dp(7),dp(13))})
         }catch(ex:IllegalArgumentException){
             details.addView(label("نیازمند اصلاح یا تأیید: ${ex.message}",
-                12f,Color.rgb(166,55,45)).apply{setPadding(dp(7),dp(12),dp(7),dp(12))})
+                12f,SuraUi.danger).apply{setPadding(dp(7),dp(12),dp(7),dp(12))})
         }catch(ex:ArithmeticException){
             details.addView(label("خطای سرریز محاسبات؛ ریزکارکرد را بررسی کنید.",
-                12f,Color.rgb(166,55,45)))
+                12f,SuraUi.danger))
         }
     }
     private fun save(){

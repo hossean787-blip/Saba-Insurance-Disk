@@ -24,7 +24,7 @@ class WorkshopActivity : Activity() {
     private var selectedId: Long? = null
     private var editing = false
     private val blue = SuraUi.primary
-    private val gold = Color.rgb(234, 174, 52)
+    private val gold = SuraUi.gold
     private val ink = SuraUi.title
     private val muted = SuraUi.muted
 

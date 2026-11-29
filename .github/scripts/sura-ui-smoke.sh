@@ -2,7 +2,7 @@
 set -euo pipefail
 mkdir -p ui-artifacts
 PACKAGE="ir.saba.insurancedisk"
-APK="app/build/outputs/apk/debug/app-debug.apk"
+APK="${APK_PATH:-app/build/outputs/apk/debug/app-debug.apk}"
 # CI emulators can report boot-completed before package verification and UI services settle.
 # Keep the verification checks strict while making infrastructure readiness deterministic.
 adb wait-for-device
@@ -42,6 +42,32 @@ verify_screen() {
     rm -f /tmp/sura-window.xml
     adb shell uiautomator dump /sdcard/sura-window.xml >/dev/null 2>&1 || true
     adb pull /sdcard/sura-window.xml /tmp/sura-window.xml >/dev/null 2>&1 || true
+
+    # Recover from the Android emulator's transient System UI ANR dialog.
+    # Choosing "Wait" preserves the app task; "Close app" would invalidate the test.
+    local wait_coordinates
+    wait_coordinates=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    root=ET.parse("/tmp/sura-window.xml").getroot()
+    for node in root.iter("node"):
+        text=node.attrib.get("text","").strip().lower()
+        if text == "wait":
+            x1,y1,x2,y2=map(int,re.findall(r"\d+",node.attrib["bounds"]))
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+except Exception:
+    pass
+PY
+)
+    if [ -n "$wait_coordinates" ]; then
+      echo "WARN: System UI ANR dialog detected; selecting Wait and retrying screen assertion"
+      adb shell input tap $wait_coordinates || true
+      sleep 8
+      attempts=$((attempts+1))
+      continue
+    fi
+
     if python3 - "$expected" <<'PY'
 import sys,xml.etree.ElementTree as ET
 expected=sys.argv[1]
@@ -62,45 +88,85 @@ PY
   cp /tmp/sura-window.xml ui-artifacts/failed-screen-hierarchy.xml 2>/dev/null || true
   adb exec-out screencap -p > ui-artifacts/failed-screen.png 2>/dev/null || true
   adb shell dumpsys activity activities > ui-artifacts/failed-activity-state.txt 2>&1 || true
-  adb logcat -d -s AndroidRuntime:E ActivityManager:E > ui-artifacts/failed-android-log.txt 2>&1 || true
-  python3 - <<'PY' || true
-from pathlib import Path
-import xml.etree.ElementTree as ET
-p=Path("ui-artifacts/failed-screen-hierarchy.xml")
-if p.exists():
-    try:
-        root=ET.parse(p).getroot()
-        print("Visible UI texts:",[n.attrib.get("text") for n in root.iter("node") if n.attrib.get("text")][:30])
-    except Exception as e:
-        print("UI hierarchy parse error:",e)
-else:
-    print("No UI hierarchy could be retrieved")
-PY
+  adb shell dumpsys window > ui-artifacts/failed-window-state.txt 2>&1 || true
+  adb shell dumpsys activity processes > ui-artifacts/failed-process-state.txt 2>&1 || true
+  adb logcat -b all -d -v time > ui-artifacts/failed-full-logcat.txt 2>&1 || true
+  grep -Ei 'ANR in|not responding|Input dispatching timed out|FATAL EXCEPTION|Process: ir.saba.insurancedisk' ui-artifacts/failed-full-logcat.txt > ui-artifacts/failed-anr-crash-summary.txt 2>&1 || true
   adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
   return 1
+}
+
+collect_diagnostics() {
+  local prefix="${1:-failure}"
+  adb shell dumpsys activity activities > "ui-artifacts/${prefix}-activity-state.txt" 2>&1 || true
+  adb shell dumpsys activity lastanr > "ui-artifacts/${prefix}-last-anr.txt" 2>&1 || true
+  adb shell dumpsys activity processes > "ui-artifacts/${prefix}-process-state.txt" 2>&1 || true
+  adb shell dumpsys cpuinfo > "ui-artifacts/${prefix}-cpuinfo.txt" 2>&1 || true
+  adb shell dumpsys meminfo "$PACKAGE" > "ui-artifacts/${prefix}-app-meminfo.txt" 2>&1 || true
+  adb shell dumpsys gfxinfo "$PACKAGE" > "ui-artifacts/${prefix}-gfxinfo.txt" 2>&1 || true
+  adb logcat -b all -d -v threadtime > "ui-artifacts/${prefix}-full-logcat.txt" 2>&1 || true
+  grep -Ei 'ANR in|am_anr|not responding|Input dispatching timed out|FATAL EXCEPTION|Process: ir.saba.insurancedisk|ColorBuffer|invalid color buffer' "ui-artifacts/${prefix}-full-logcat.txt" > "ui-artifacts/${prefix}-anr-crash-summary.txt" 2>&1 || true
+  adb exec-out screencap -p > "ui-artifacts/${prefix}-screen.png" 2>/dev/null || true
 }
 
 tap_tab() {
   local name="$1"
   local expected="$2"
   local output="$3"
-  adb shell uiautomator dump /sdcard/sura-window.xml >/dev/null
-  adb pull /sdcard/sura-window.xml /tmp/sura-window.xml >/dev/null
-  local coordinates
-  coordinates=$(python3 - "$name" <<'PY'
+  local coordinates=""
+  local attempt=0
+  while [ "$attempt" -lt 10 ]; do
+    adb shell uiautomator dump /sdcard/sura-window.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/sura-window.xml /tmp/sura-window.xml >/dev/null 2>&1 || true
+    # SystemUI may become unresponsive between screen assertions. Recover by
+    # choosing Wait, then reacquire the navigation hierarchy before tapping.
+    local wait_coordinates
+    wait_coordinates=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    root=ET.parse("/tmp/sura-window.xml").getroot()
+    for node in root.iter("node"):
+        if node.attrib.get("text","").strip().lower()=="wait":
+            x1,y1,x2,y2=map(int,re.findall(r"\d+",node.attrib["bounds"]))
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+except Exception:
+    pass
+PY
+)
+    if [ -n "$wait_coordinates" ]; then
+      echo "WARN: System UI ANR dialog during tab lookup; selecting Wait"
+      adb shell input tap $wait_coordinates || true
+      sleep 8
+      attempt=$((attempt+1))
+      continue
+    fi
+    coordinates=$(python3 - "$name" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 name=sys.argv[1]
 nodes=[n for n in ET.parse("/tmp/sura-window.xml").iter("node")
-       if n.attrib.get("content-desc")==name]
+       if n.attrib.get("content-desc")==name or n.attrib.get("text","").strip()==name]
 if not nodes:
-    raise SystemExit(f"Navigation tab not found: {name}")
+    root=ET.parse("/tmp/sura-window.xml").getroot()
+    visible=[(n.attrib.get("text",""),n.attrib.get("content-desc",""))
+             for n in root.iter("node")
+             if n.attrib.get("text") or n.attrib.get("content-desc")]
+    raise SystemExit(f"Navigation tab not found: {name}; visible labels={visible[-30:]}")
 bounds=nodes[0].attrib["bounds"]
 x1,y1,x2,y2=map(int,re.findall(r"\d+",bounds))
 if x2-x1<45 or y2-y1<45:
     raise SystemExit(f"Navigation control has inadequate touch bounds: {bounds}")
 print((x1+x2)//2,(y1+y2)//2)
 PY
-)
+) && break
+    attempt=$((attempt+1))
+    sleep 2
+  done
+  if [ -z "$coordinates" ]; then
+    echo "FAIL: Could not locate navigation tab after SystemUI recovery attempts: $name" >&2
+    collect_diagnostics "navigation-${name//[^[:alnum:]]/_}"
+    return 1
+  fi
   adb shell input tap $coordinates
   verify_screen "$expected"
   adb shell screencap -p "/sdcard/$output.png"
