@@ -45,7 +45,7 @@ class WorkshopActivity : Activity() {
     private fun label(value:String,size:Float=14f,color:Int=ink):TextView =
         TextView(this).apply {
             text=value; textSize=size; setTextColor(color)
-            gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            gravity=Gravity.START or Gravity.CENTER_VERTICAL
         }
 
     private fun button(title:String, icon:String, color:Int, action:()->Unit):TextView =

@@ -38,7 +38,7 @@ class EmployeeActivity : Activity() {
         if(stroke!=0)setStroke(dp(1),stroke)
     }
     private fun label(t:String,size:Float=14f,color:Int=ink)=TextView(this).apply {
-        text=t;textSize=size;setTextColor(color);gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        text=t;textSize=size;setTextColor(color);gravity=Gravity.START or Gravity.CENTER_VERTICAL
     }
     private fun action(t:String,symbol:String,fn:()->Unit)=label("$symbol  $t",14f,blue).apply {
         gravity=Gravity.CENTER;setTypeface(null,Typeface.BOLD)

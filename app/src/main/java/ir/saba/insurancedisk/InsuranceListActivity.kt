@@ -56,7 +56,7 @@ class InsuranceListActivity : Activity() {
     }
     private fun label(s:String,size:Float=14f,color:Int=ink)=TextView(this).apply{
         text=s;textSize=size;setTextColor(color)
-        gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        gravity=Gravity.START or Gravity.CENTER_VERTICAL
     }
     private fun two(n:Int)=n.toString().padStart(2,'0')
     private fun amount(n:Long)=String.format(java.util.Locale.US,"%,d",n)
@@ -485,6 +485,14 @@ class InsuranceListActivity : Activity() {
             startActivity(android.content.Intent(this,WorkDetailActivity::class.java)
                 .putExtra("list_id",id))
         },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("تهیه فایل دیسکت رسمی (DBF)","⤓"){ exportDisk(id) },
+            LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("کپی این لیست به ماه بعد","⎘"){ copyToNextMonth(id) },
+            LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("ورود اطلاعات از Excel","⇧"){
+            startActivity(android.content.Intent(this,ExcelImportActivity::class.java)
+                .putExtra("list_id",id))
+        },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         data class Config(
             val year:Int,val month:Int,val rate:Double,
             val insured:Int,val employer:Int,val unemployment:Int,
@@ -599,6 +607,130 @@ class InsuranceListActivity : Activity() {
                 12f,Color.rgb(166,55,45)))
         }
     }
+    private fun copyToNextMonth(sourceId:Long){
+        val box=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18),dp(8),dp(18),dp(4))
+        }
+        fun check(caption:String)=CheckBox(this).apply {
+            text=caption;isChecked=true;textSize=13f;setTextColor(ink)
+        }
+        val days=check("روزهای کارکرد")
+        val wages=check("دستمزد روزانه و مزایای ماهانه")
+        val allowances=check("پایه سنوات، حق تأهل و مزایای غیرمشمول")
+        val added=check("افزودن کارکنان جدید کارگاه با مقدار صفر")
+        listOf(days,wages,allowances,added).forEach{box.addView(it)}
+        AlertDialog.Builder(this)
+            .setTitle("کپی لیست به ماه بعد")
+            .setMessage("لیست مبدأ تغییر نمی‌کند؛ یک لیست مستقل برای ماه بعد ساخته می‌شود.")
+            .setView(box)
+            .setPositiveButton("کپی"){_,_->
+                runCopy(sourceId,MonthlyCopy.Options(
+                    days=days.isChecked,wages=wages.isChecked,
+                    allowances=allowances.isChecked,addNewEmployees=added.isChecked))
+            }
+            .setNegativeButton("انصراف",null).show()
+    }
+
+    private fun runCopy(sourceId:Long,options:MonthlyCopy.Options){
+        msg("در حال کپی لیست…")
+        Thread{
+            val outcome=runCatching{MonthlyCopy.copy(store.writableDatabase,sourceId,options)}
+            runOnUiThread{
+                outcome.fold({report->
+                    selectedId=report.newListId
+                    query="";searchField.setText("")
+                    loadSelected();refreshRows()
+                    val text=StringBuilder()
+                        .append(report.workshopName).append("\n")
+                        .append("دوره جدید: ").append(report.year).append('/')
+                        .append(two(report.month)).append("\n")
+                        .append("کارمند منتقل‌شده: ").append(report.plan.copied).append("\n")
+                        .append("کارمند جدید کارگاه: ").append(report.plan.added).append("\n")
+                    if(report.plan.skipped.isNotEmpty())
+                        text.append("کارکنان خارج از کارگاه منتقل نشدند: ")
+                            .append(report.plan.skipped.joinToString("، ")).append("\n")
+                    report.notes.forEach{text.append("• ").append(it).append("\n")}
+                    AlertDialog.Builder(this).setTitle("کپی انجام شد")
+                        .setMessage(text.toString())
+                        .setPositiveButton("بستن",null).show()
+                },{error->
+                    AlertDialog.Builder(this).setTitle("کپی انجام نشد")
+                        .setMessage(error.message ?: "خطای نامشخص")
+                        .setPositiveButton("بستن",null).show()
+                })
+            }
+        }.start()
+    }
+
+    private var pendingDiskExport:Long?=null
+
+    private fun exportDisk(listId:Long){
+        if(android.os.Build.VERSION.SDK_INT<29 && checkSelfPermission(
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            )!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            pendingDiskExport=listId
+            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),71)
+            return
+        }
+        msg("در حال ساخت فایل‌های دیسکت…")
+        Thread{
+            val outcome=runCatching{TaminDiskExport.build(store.readableDatabase,listId)}
+                .getOrElse{Result.failure(it)}
+            runOnUiThread{
+                outcome.fold({export->
+                    val messages=mutableListOf<String>()
+                    var failed:Exception?=null
+                    try{
+                        messages.add(DiskSaver.save(this,
+                            TaminDisk.WORKSHOP_FILE,export.workshopFile))
+                        messages.add(DiskSaver.save(this,
+                            TaminDisk.INSURED_FILE,export.insuredFile))
+                    }catch(ex:Exception){failed=ex}
+                    if(failed!=null){
+                        AlertDialog.Builder(this).setTitle("ذخیره فایل انجام نشد")
+                            .setMessage(failed?.message ?: "دسترسی به حافظه ممکن نشد")
+                            .setPositiveButton("بستن",null).show()
+                        return@fold
+                    }
+                    val report=StringBuilder()
+                        .append("تعداد بیمه‌شده: ").append(export.summary.people).append(" نفر\n")
+                        .append("جمع روزهای کارکرد: ").append(export.summary.totalDays).append("\n")
+                        .append("جمع مشمول: ").append(amount(export.summary.totalSubject)).append(" ریال\n")
+                        .append("جمع سهم بیمه‌شده: ").append(amount(export.summary.totalInsured)).append(" ریال\n")
+                        .append("جمع سهم کارفرما: ").append(amount(export.summary.totalEmployer)).append(" ریال\n\n")
+                        .append("فایل‌ها ذخیره شدند:\n")
+                        .append(messages.joinToString("\n"))
+                    if(export.warnings.isNotEmpty()){
+                        report.append("\n\nهشدارها:\n")
+                        report.append(export.warnings.take(6).joinToString("\n"){ "• $it" })
+                    }
+                    report.append("\n\nاین فایل‌ها باید پیش از ارسال نهایی در سامانه تأمین اجتماعی بارگذاری و تأیید شوند.")
+                    AlertDialog.Builder(this).setTitle("دیسکت آماده شد")
+                        .setMessage(report.toString())
+                        .setPositiveButton("بستن",null).show()
+                },{error->
+                    AlertDialog.Builder(this).setTitle("خروجی دیسکت متوقف شد")
+                        .setMessage(error.message ?: "خطای نامشخص در ساخت فایل")
+                        .setPositiveButton("بستن",null).show()
+                })
+            }
+        }.start()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode:Int,permissions:Array<out String>,grantResults:IntArray
+    ){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode!=71)return
+        val id=pendingDiskExport
+        pendingDiskExport=null
+        if(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED && id!=null)
+            exportDisk(id)
+        else msg("برای ذخیره فایل دیسکت، اجازه ذخیره‌سازی لازم است")
+    }
+
     private fun save(){
         if(!editing){msg("ابتدا «جدید» یا «ویرایش» را بزنید");return}
         val workshop=workshops.getOrNull(workshopField.selectedItemPosition-1)

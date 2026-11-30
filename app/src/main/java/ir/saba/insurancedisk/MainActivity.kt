@@ -16,7 +16,7 @@ class MainActivity : Activity() {
     private var dashboardShownOnce=false
     private val navy = Color.rgb(14,25,45)
 
-    class Store(activity: Activity): SQLiteOpenHelper(activity,"insurance.db",null,9) {
+    class Store(context: android.content.Context): SQLiteOpenHelper(context,"insurance.db",null,9) {
         private fun addPayrollV6(db:SQLiteDatabase){
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN seniority_daily INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN marital_allowance INTEGER NOT NULL DEFAULT 0")
@@ -351,10 +351,10 @@ class MainActivity : Activity() {
                 val v=packageManager.getPackageInfo(packageName,0).versionName
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("درباره سورا")
-                    .setMessage("سورا • نسخه آزمایشی $v\n\n" +
-                        "مدیریت کارگاه‌ها، کارکنان، لیست و ریزکارکرد بیمه\n" +
-                        "خروجی PDF: گزارش داخلی\n" +
-                        "محاسبه حق بیمه و خروجی DBF هنوز تکمیل نشده‌اند.")
+                    .setMessage("سورا • نسخه $v\n\n" +
+                        "مدیریت کارگاه‌ها، کارکنان، لیست ماهانه و ریزکارکرد\n" +
+                        "محاسبه حق بیمه، خروجی دیسکت رسمی (DBF)، کپی لیست ماه قبل و ورود Excel\n" +
+                        "خروجی فایل‌ها در پوشه Download/Sura ذخیره می‌شود.")
                     .setPositiveButton("بستن",null).show()
             }
         }

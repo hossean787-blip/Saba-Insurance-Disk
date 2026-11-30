@@ -69,7 +69,7 @@ class WorkDetailActivity : Activity() {
         if(stroke!=0)setStroke(dp(1),stroke)
     }
     private fun label(value:String,size:Float=14f,color:Int=ink)=TextView(this).apply {
-        text=value;textSize=size;setTextColor(color);gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        text=value;textSize=size;setTextColor(color);gravity=Gravity.START or Gravity.CENTER_VERTICAL
     }
     private fun title(value:String)=label(value,17f,blue).apply {
         setTypeface(null,Typeface.BOLD)

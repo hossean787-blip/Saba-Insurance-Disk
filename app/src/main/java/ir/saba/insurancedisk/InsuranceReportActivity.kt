@@ -54,7 +54,7 @@ open class InsuranceReportActivity : Activity() {
     }
     private fun label(value:String,size:Float=14f,color:Int=ink)=TextView(this).apply {
         text=value;textSize=size;setTextColor(color)
-        gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        gravity=Gravity.START or Gravity.CENTER_VERTICAL
     }
     private fun headline(value:String)=label(value,17f,navy).apply {
         setTypeface(null,Typeface.BOLD)

@@ -99,7 +99,7 @@ internal object SuraUi {
         text=value
         textSize=size
         setTextColor(color)
-        gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        gravity=Gravity.START or Gravity.CENTER_VERTICAL
         textDirection=View.TEXT_DIRECTION_FIRST_STRONG
         if(bold)setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD)
         includeFontPadding=true
