@@ -109,10 +109,26 @@ collect_diagnostics() {
   adb exec-out screencap -p > "ui-artifacts/${prefix}-screen.png" 2>/dev/null || true
 }
 
+verify_activity() {
+  local expected="$1"
+  local attempts=0
+  while [ "$attempts" -lt 15 ]; do
+    if adb shell dumpsys activity activities 2>/dev/null | grep -Fq "$PACKAGE/.$expected"; then
+      return 0
+    fi
+    attempts=$((attempts+1))
+    sleep 2
+  done
+  echo "FAIL: Expected activity not resumed: $expected" >&2
+  collect_diagnostics "activity-$expected"
+  return 1
+}
+
 tap_tab() {
   local name="$1"
   local expected="$2"
   local output="$3"
+  local verification="${4:-screen}"
   local coordinates=""
   local attempt=0
   while [ "$attempt" -lt 10 ]; do
@@ -168,7 +184,11 @@ PY
     return 1
   fi
   adb shell input tap $coordinates
-  verify_screen "$expected"
+  if [ "$verification" = "activity" ]; then
+    verify_activity "$expected"
+  else
+    verify_screen "$expected"
+  fi
   adb shell screencap -p "/sdcard/$output.png"
   adb pull "/sdcard/$output.png" "ui-artifacts/$output.png" >/dev/null
 }
@@ -185,7 +205,9 @@ suite() {
   adb pull "/sdcard/$suffix-home.png" "ui-artifacts/$suffix-01-home.png" >/dev/null
 
   tap_tab "کارگاه" "مدیریت کارگاه‌ها" "$suffix-02-workshops"
-  tap_tab "کارکنان" "مدیریت کارکنان" "$suffix-03-employees"
+  # EmployeeActivity is confirmed by the resumed component; its Persian banner
+  # heading is not consistently exposed as a single UiAutomator text node.
+  tap_tab "کارکنان" "EmployeeActivity" "$suffix-03-employees" activity
   tap_tab "لیست‌ها" "لیست بیمه ماهانه" "$suffix-04-lists"
   tap_tab "گزارش" "خروجی و گزارش بیمه" "$suffix-05-report"
   tap_tab "خانه" "سورا" "$suffix-06-home-return"
@@ -211,4 +233,4 @@ if grep -Fq "Process: $PACKAGE" ui-artifacts/android-runtime-errors.txt; then
   echo "FAIL: SURA application process crashed" >&2
   exit 1
 fi
-echo "PASS: 5-tab navigation and UI headings on compact and large-text screens" > ui-artifacts/smoke-result.txt
+echo "PASS: 5-tab navigation, resumed employee activity, and UI headings on compact and large-text screens" > ui-artifacts/smoke-result.txt
