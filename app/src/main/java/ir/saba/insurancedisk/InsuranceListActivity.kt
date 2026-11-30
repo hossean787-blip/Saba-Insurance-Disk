@@ -116,6 +116,8 @@ class InsuranceListActivity : Activity() {
      * elsewhere, so the in-memory snapshot must not be treated as authoritative.
      */
     private fun reloadWorkshops() {
+        val previousId = if(::workshopField.isInitialized)
+            workshops.getOrNull(workshopField.selectedItemPosition - 1)?.id else null
         val latest = mutableListOf<Workshop>()
         store.readableDatabase.rawQuery(
             "SELECT id,name,code,insurance_rate,contract_row,employer,address FROM workshops ORDER BY name,code",
@@ -131,7 +133,6 @@ class InsuranceListActivity : Activity() {
         }
         workshops = latest
         if(::workshopField.isInitialized) {
-            val previousId = workshops.getOrNull(workshopField.selectedItemPosition - 1)?.id
             workshopField.adapter = ArrayAdapter(
                 this, android.R.layout.simple_spinner_dropdown_item,
                 listOf("انتخاب کارگاه") + workshops.map { "${it.name} — ${it.code}" }
