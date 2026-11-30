@@ -143,10 +143,6 @@ class InsuranceListActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if(::workshopField.isInitialized) reloadWorkshops()
-    }
     private fun draw(){
         root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL
@@ -956,6 +952,7 @@ class InsuranceListActivity : Activity() {
     }
     override fun onResume(){
         super.onResume()
+        if(::workshopField.isInitialized) reloadWorkshops()
         if(selectedId!=null && ::details.isInitialized){
             showDetails(selectedId!!)
             refreshRows()
