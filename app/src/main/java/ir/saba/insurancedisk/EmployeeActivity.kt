@@ -24,6 +24,9 @@ class EmployeeActivity : Activity() {
     private var workshops=listOf<Pair<Long,String>>()
     private var selectedId: Long? = null
     private var editing = false
+    private var pendingExcelExport: ByteArray? = null
+    private val requestExcelImport = 731
+    private val requestExcelExport = 732
     private val blue = SuraUi.primary
     private val ink = SuraUi.title
     private val muted = SuraUi.muted
@@ -124,6 +127,7 @@ class EmployeeActivity : Activity() {
             LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
         toolbar(listOf(Triple("جدید","＋",{clear(true)}),Triple("ویرایش","✎",{if(selectedId!=null)enable(true) else toast("ابتدا کارمند را انتخاب کنید")}),Triple("حذف","×",{deleteSelected()})))
         toolbar(listOf(Triple("ثبت","✓",{save()}),Triple("لغو","↶",{clear(false)}),Triple("خروج","⌂",{finish()})))
+        toolbar(listOf(Triple("ورود کارکنان از Excel","⇩",{pickEmployeeExcel()}),Triple("خروجی کارکنان Excel","⇧",{exportEmployeeExcel()})))
         val searchBox=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_RTL;gravity=Gravity.CENTER_VERTICAL
             background=shape(Color.WHITE,14,SuraUi.line);setPadding(dp(12),dp(5),dp(12),dp(5))
@@ -270,6 +274,7 @@ class EmployeeActivity : Activity() {
         }
         val data=ContentValues().apply {
             values.forEach { (key,v)->if(key!="personnel_no")put(key,v) }
+            put("name",((values["first_name"] ?: "")+" "+(values["last_name"] ?: "")).trim())
             put("workshop_id",workshopId)
             put("gender",gender.selectedItem.toString())
             put("nationality",nationality.selectedItem.toString())
@@ -286,7 +291,7 @@ class EmployeeActivity : Activity() {
                 } finally { db.endTransaction() }
             } else db.update("employees",data,"id=?",arrayOf(id.toString()))
             toast("اطلاعات پرسنلی ذخیره شد");render()
-        } catch(ex:Exception){toast("خطا در ذخیره اطلاعات")}
+        } catch(ex:Exception){toast("خطا در ذخیره اطلاعات: ${ex.message ?: "خطای نامشخص"}")}
     }
     private fun deleteSelected() {
         val id=selectedId ?: run {toast("ابتدا کارمند را انتخاب کنید");return}
@@ -308,5 +313,63 @@ class EmployeeActivity : Activity() {
                 else {store.writableDatabase.delete("employees","id=?",arrayOf(id.toString()));render()}
             }.setNegativeButton("انصراف",null).show()
     }
+
+    private fun pickEmployeeExcel() {
+        val intent=android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type="*/*"
+            putExtra(android.content.Intent.EXTRA_MIME_TYPES,arrayOf(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/octet-stream","application/zip"
+            ))
+        }
+        startActivityForResult(intent,requestExcelImport)
+    }
+
+    private fun exportEmployeeExcel() {
+        try {
+            pendingExcelExport=EmployeeExcel.export(store.readableDatabase)
+            val intent=android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                putExtra(android.content.Intent.EXTRA_TITLE,"Sura-Employees.xlsx")
+            }
+            startActivityForResult(intent,requestExcelExport)
+        } catch(ex:Exception) { toast("ساخت فایل Excel ناموفق بود: ${ex.message}") }
+    }
+
+    @Deprecated("Activity result API kept for compatibility.")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=RESULT_OK || data?.data==null) return
+        val uri=data.data!!
+        when(requestCode) {
+            requestExcelExport -> {
+                val bytes=pendingExcelExport ?: return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("فایل مقصد قابل نوشتن نیست.")
+                    pendingExcelExport=null
+                    toast("خروجی Excel کارکنان ذخیره شد.")
+                } catch(ex:Exception) { toast("ذخیره فایل ناموفق بود: ${ex.message}") }
+            }
+            requestExcelImport -> {
+                Thread {
+                    val result=runCatching {
+                        val bytes=contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw IllegalStateException("فایل انتخاب‌شده قابل خواندن نیست.")
+                        EmployeeExcel.import(store.writableDatabase,Xlsx.read(bytes))
+                    }
+                    runOnUiThread {
+                        result.fold({ report ->
+                            toast("ورود انجام شد؛ جدید: ${report.inserted}، تکراری و ردشده: ${report.skipped}")
+                            render()
+                        },{ error -> toast("ورود Excel ناموفق بود: ${error.message}") })
+                    }
+                }.start()
+            }
+        }
+    }
+
     private fun toast(message:String)=Toast.makeText(this,message,Toast.LENGTH_LONG).show()
 }
