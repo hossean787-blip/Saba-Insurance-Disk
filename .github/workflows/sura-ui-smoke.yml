@@ -13,7 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 34]
+        # API 34 screen navigation is covered by the signed Release workflow.
+        # Keeping the debug smoke on API 28 avoids a duplicate, flaky hosted-emulator boot.
+        api: [28]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
