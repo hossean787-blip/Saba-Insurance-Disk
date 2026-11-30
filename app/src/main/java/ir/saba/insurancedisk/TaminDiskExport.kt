@@ -25,6 +25,7 @@ internal object TaminDiskExport {
         val insuredRate: Int,
         val employerRate: Int,
         val unemploymentRate: Int,
+        val confirmed: Boolean,
         val relief: Long,
         val reliefReference: String
     )
@@ -105,48 +106,13 @@ internal object TaminDiskExport {
                     )
                 )
             }
-            val monthlyWage = Math.multiplyExact(row.days.toLong(), row.dailyWage)
-            val seniority = Math.multiplyExact(row.days.toLong(), row.seniorityDaily)
-            val subject = Math.addExact(
-                Math.addExact(monthlyWage, seniority),
-                Math.addExact(row.benefits, row.marital)
-            )
-            val total = Math.addExact(subject, row.nonSubject)
+            val person = personOf(row, header)
+            val monthlyWage = person.monthlyWage
+            val seniority = person.seniorityTotal
+            val subject = person.subjectTotal
+            val total = person.totalPay
             val basis = minOf(subject, Math.multiplyExact(row.days.toLong(), maxDaily))
-            val insuredShare = MonthlyInsuranceRules.calculate(
-                header.year, header.month,
-                listOf(MonthlyInsuranceEntry(row.days, row.dailyWage, row.benefits,
-                    row.seniorityDaily, row.marital, 0L, row.hardship)),
-                header.insuredRate, header.employerRate, header.unemploymentRate
-            ).insured
-            require(insuredShare >= 0L) { "محاسبه سهم بیمه‌شده نامعتبر شد" }
-            people.add(
-                DiskPerson(
-                    insuranceNo = row.insuranceNo.trim(),
-                    firstName = row.firstName,
-                    lastName = row.lastName,
-                    fatherName = row.fatherName,
-                    certNo = row.certNo,
-                    issuePlace = row.issuePlace,
-                    birthDate = row.birthDate,
-                    gender = gender(row.gender),
-                    nationality = row.nationality.ifBlank { "ایرانی" },
-                    jobTitle = row.jobTitle,
-                    jobCode = row.jobCode,
-                    nationalId = row.nationalId,
-                    startDate = "",
-                    endDate = "",
-                    days = row.days,
-                    dailyWage = row.dailyWage,
-                    monthlyWage = monthlyWage,
-                    monthlyBenefits = Math.addExact(row.benefits, Math.addExact(seniority, row.marital)),
-                    subjectTotal = subject,
-                    totalPay = total,
-                    insuredShare = insuredShare,
-                    seniorityTotal = seniority,
-                    spouseAllowance = row.marital
-                )
-            )
+            people.add(person)
             totalDays = Math.addExact(totalDays, row.days.toLong())
             totalDaily = Math.addExact(totalDaily, row.dailyWage)
             totalMonthly = Math.addExact(totalMonthly, monthlyWage)
@@ -212,6 +178,284 @@ internal object TaminDiskExport {
         }
     }
 
+    /**
+     * Pre-flight check for one list. Unlike [build] it never stops at the first
+     * problem: every blocking issue and warning is collected, using the same
+     * validators and the same arithmetic as the real export.
+     */
+    fun inspect(db: SQLiteDatabase, listId: Long): ListCheck.Report {
+        val issues = mutableListOf<ListCheck.Issue>()
+        fun blocker(area: String, message: String) {
+            issues.add(ListCheck.Issue(ListCheck.Level.BLOCKER, area, message))
+        }
+        fun warning(area: String, message: String) {
+            issues.add(ListCheck.Issue(ListCheck.Level.WARNING, area, message))
+        }
+
+        val header = readHeader(db, listId)
+            ?: return ListCheck.Report(
+                listId, "", "", "", "", 0, 0L, 0L, 0L, 0L, 0L,
+                listOf(
+                    ListCheck.Issue(
+                        ListCheck.Level.BLOCKER, "مشخصات لیست",
+                        "لیست انتخاب‌شده یافت نشد؛ صفحه را ببندید و دوباره انتخاب کنید."
+                    )
+                ),
+                emptyList()
+            )
+        val period = "${header.year}/${header.month.toString().padStart(2, '0')}"
+        val minimum = MonthlyInsuranceRules.minimumDailyWage(header.year)
+
+        if (!header.workshopCode.trim().matches(Regex("[0-9]{1,10}"))) {
+            blocker(
+                "کارگاه و دوره",
+                "کد کارگاه باید عددی و حداکثر ۱۰ رقم باشد؛ کد فعلی: «${header.workshopCode}»"
+            )
+        }
+        if (header.month !in 1..12) blocker("کارگاه و دوره", "ماه دوره نامعتبر است.")
+        if ((header.listNo.toIntOrNull() ?: 0) !in 1..99) {
+            blocker("کارگاه و دوره", "شماره لیست باید بین ۱ تا ۹۹ باشد؛ مقدار فعلی: «${header.listNo}»")
+        }
+        if (minimum == null) {
+            blocker(
+                "محاسبه حق بیمه",
+                "قواعد دستمزد سال ${header.year} ثبت نشده است؛ تهیه دیسکت فقط برای دوره‌های دارای قواعد معتبر ممکن است."
+            )
+        }
+
+        val areaRates = "نرخ‌های حق بیمه"
+        if (!MonthlyInsuranceRules.validateRates(
+                header.insuredRate, header.employerRate, header.unemploymentRate
+            )
+        ) {
+            blocker(areaRates, "نرخ بیمه‌شده، کارفرما یا بیمه بیکاری نامعتبر است.")
+        } else if (InsurancePremiumMath.isOrdinaryRate(header.rate)) {
+            if (Triple(header.insuredRate, header.employerRate, header.unemploymentRate) !=
+                Triple(700, 2000, 300)
+            ) {
+                blocker(
+                    areaRates,
+                    "کارگاه با نرخ عادی باید دقیقاً ۷٪ بیمه‌شده، ۲۰٪ کارفرما و ۳٪ بیمه بیکاری داشته باشد."
+                )
+            }
+        } else {
+            if (!header.confirmed) {
+                blocker(
+                    areaRates,
+                    "نرخ اختصاصی کارگاه در فرم لیست با مستند معتبر تأیید نشده است."
+                )
+            }
+            val expected = MonthlyInsuranceRules.rateBps(header.rate.toString())
+            val sum = header.insuredRate + header.employerRate + header.unemploymentRate
+            if (expected == null || sum != expected) {
+                blocker(
+                    areaRates,
+                    "جمع نرخ‌های ثبت‌شده با نرخ اختصاصی کارگاه (${header.rate}) یکسان نیست."
+                )
+            }
+        }
+        if (header.relief > 0L && header.reliefReference.isBlank()) {
+            blocker(areaRates, "برای معافیت تأییدشده، شماره تأییدیه/ابلاغ شعبه ثبت نشده است.")
+        }
+
+        val rows = readRows(db, listId)
+        if (rows.isEmpty()) {
+            blocker(
+                "کارکنان لیست",
+                "این لیست هیچ بیمه‌شده‌ای ندارد؛ ابتدا کارکنان کارگاه را به لیست اضافه کنید."
+            )
+        }
+        val maxDays = WorkDetailRules.maxDays(header.month, header.year)
+        val nationalCounts = rows.map { EmployeeRules.normalizeDigits(it.nationalId) }
+            .filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
+        val insuranceCounts = rows.map { EmployeeRules.normalizeDigits(it.insuranceNo) }
+            .filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
+        val lines = mutableListOf<ListCheck.PersonLine>()
+        val areaRows = "کارکنان و ریزکارکرد"
+
+        rows.forEachIndexed { index, row ->
+            val who = row.who(index)
+            val found = mutableListOf<String>()
+            val notes = mutableListOf<String>()
+            val validMinimum = minimum
+            val outOfRange = mutableListOf<String>()
+            if (maxDays in 1..31 && row.days > maxDays) {
+                outOfRange.add(
+                    "$who: روزهای کارکرد (${row.days}) از حداکثر $maxDays روز این ماه بیشتر است."
+                )
+            }
+            if (row.days < 0 || row.dailyWage < 0L || row.benefits < 0L ||
+                row.seniorityDaily < 0L || row.marital < 0L || row.nonSubject < 0L
+            ) {
+                outOfRange.add("$who: روز یا مبلغ منفی در ریزکارکرد ثبت شده است.")
+            }
+            found.addAll(outOfRange)
+            val person = if (validMinimum == null) null else runCatching {
+                personOf(row, header, lenient = outOfRange.isNotEmpty())
+            }.getOrElse { error ->
+                found.add("$who: ${rowMessage(error.message.orEmpty(), rows)}")
+                null
+            }
+            if (person != null) {
+                found.addAll(TaminDisk.personProblems(person, index))
+                if (person.days == 0 && person.monthlyBenefits > 0L) {
+                    found.add(
+                        "$who: با کارکرد صفر، مزایای مشمول ثبت شده است؛ روزها یا مزایا را اصلاح کنید."
+                    )
+                }
+                if (row.days > 0 && validMinimum != null && person.dailyWage < validMinimum) {
+                    notes.add(
+                        "$who: مزد روزانه از حداقل مصوب سال ${header.year} کمتر است؛ وضعیت قانونی را بررسی کنید."
+                    )
+                }
+                if (!row.completed) {
+                    notes.add("$who: ریزکارکرد تکمیل نشده است؛ اعداد این نفر صفر فرض می‌شود.")
+                }
+                val national = EmployeeRules.normalizeDigits(row.nationalId)
+                if (national.isNotEmpty() && (nationalCounts[national] ?: 0) > 1) {
+                    found.add("$who: کد ملی $national در این لیست تکراری است.")
+                }
+                val insurance = EmployeeRules.normalizeDigits(row.insuranceNo)
+                if (insurance.isNotEmpty() && (insuranceCounts[insurance] ?: 0) > 1) {
+                    found.add("$who: شماره بیمه «${row.insuranceNo.trim()}» در این لیست تکراری است.")
+                }
+            }
+            found.forEach { blocker(areaRows, it) }
+            notes.forEach { warning(areaRows, it) }
+            lines.add(
+                ListCheck.PersonLine(
+                    name = who,
+                    insuranceNo = row.insuranceNo.trim().ifEmpty { "—" },
+                    days = row.days,
+                    subject = person?.subjectTotal ?: 0L,
+                    insured = person?.insuredShare ?: 0L,
+                    blockers = found.size,
+                    warnings = notes.size
+                )
+            )
+        }
+
+        var totalDays = lines.sumOf { it.days.toLong() }
+        var totalSubject = lines.sumOf { it.subject }
+        var totalInsured = lines.sumOf { it.insured }
+        var totalEmployer = 0L
+        var totalPayable = 0L
+        val validMinimum = minimum
+        if (validMinimum != null && rows.isNotEmpty()) {
+            val entries = rows.map {
+                MonthlyInsuranceEntry(
+                    it.days, it.dailyWage, it.benefits,
+                    it.seniorityDaily, it.marital, it.nonSubject, it.hardship
+                )
+            }
+            runCatching {
+                MonthlyInsuranceRules.calculate(
+                    header.year, header.month, entries,
+                    header.insuredRate, header.employerRate, header.unemploymentRate,
+                    header.relief, header.reliefReference
+                )
+            }.onSuccess { premium ->
+                premium.warnings.forEach { warning("محاسبه حق بیمه", rowMessage(it, rows)) }
+                totalDays = premium.days
+                totalSubject = premium.subjectGross
+                totalInsured = premium.insured
+                totalEmployer = premium.employerPayable
+                totalPayable = premium.totalPayable
+                runCatching { build(db, listId) }.onFailure { error ->
+                    error.message.orEmpty().lineSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { text ->
+                            val message = rowMessage(text, rows)
+                            if (issues.none { it.message == message }) {
+                                blocker("ساختار فایل دیسکت", message)
+                            }
+                        }
+                }
+            }.onFailure { error ->
+                val message = rowMessage(error.message ?: "محاسبه حق بیمه ناموفق بود.", rows)
+                if (issues.none { it.message == message }) {
+                    blocker("محاسبه حق بیمه", message)
+                }
+            }
+        }
+
+        return ListCheck.Report(
+            listId = listId,
+            workshop = header.workshopName,
+            workshopCode = header.workshopCode.trim(),
+            period = period,
+            listNo = header.listNo,
+            people = rows.size,
+            totalDays = totalDays,
+            totalSubject = totalSubject,
+            totalInsured = totalInsured,
+            totalEmployer = totalEmployer,
+            totalPayable = totalPayable,
+            issues = issues,
+            lines = lines
+        )
+    }
+
+    /** `ردیف ۳` in a shared rule message becomes the person's name. */
+    private fun rowMessage(message: String, rows: List<Row>): String {
+        if (message.isBlank()) return message
+        val match = Regex("ردیف ([0-9]{1,3})").find(message) ?: return message
+        val number = match.groupValues[1].toIntOrNull() ?: return message
+        val row = rows.getOrNull(number - 1) ?: return message
+        return message.replace(match.value, row.who(number - 1))
+    }
+
+    private fun Row.who(index: Int): String =
+        TaminDisk.sanitize("$firstName $lastName").ifEmpty { "ردیف ${index + 1}" }
+
+    /** One person's disk row; identical arithmetic for the export and the check. */
+    private fun personOf(row: Row, header: Header, lenient: Boolean = false): DiskPerson {
+        val monthlyWage = Math.multiplyExact(row.days.toLong(), row.dailyWage)
+        val seniority = Math.multiplyExact(row.days.toLong(), row.seniorityDaily)
+        val subject = Math.addExact(
+            Math.addExact(monthlyWage, seniority),
+            Math.addExact(row.benefits, row.marital)
+        )
+        val total = Math.addExact(subject, row.nonSubject)
+        val insuredShare = if (lenient) 0L else MonthlyInsuranceRules.calculate(
+            header.year, header.month,
+            listOf(
+                MonthlyInsuranceEntry(
+                    row.days, row.dailyWage, row.benefits,
+                    row.seniorityDaily, row.marital, 0L, row.hardship
+                )
+            ),
+            header.insuredRate, header.employerRate, header.unemploymentRate
+        ).insured
+        require(insuredShare >= 0L) { "محاسبه سهم بیمه‌شده نامعتبر شد" }
+        return DiskPerson(
+            insuranceNo = row.insuranceNo.trim(),
+            firstName = row.firstName,
+            lastName = row.lastName,
+            fatherName = row.fatherName,
+            certNo = row.certNo,
+            issuePlace = row.issuePlace,
+            birthDate = row.birthDate,
+            gender = gender(row.gender),
+            nationality = row.nationality.ifBlank { "ایرانی" },
+            jobTitle = row.jobTitle,
+            jobCode = row.jobCode,
+            nationalId = row.nationalId,
+            startDate = "",
+            endDate = "",
+            days = row.days,
+            dailyWage = row.dailyWage,
+            monthlyWage = monthlyWage,
+            monthlyBenefits = Math.addExact(row.benefits, Math.addExact(seniority, row.marital)),
+            subjectTotal = subject,
+            totalPay = total,
+            insuredShare = insuredShare,
+            seniorityTotal = seniority,
+            spouseAllowance = row.marital
+        )
+    }
+
     private fun gender(raw: String): String {
         val value = TaminDisk.sanitize(raw)
         return when {
@@ -226,7 +470,7 @@ internal object TaminDiskExport {
             """SELECT w.code,w.name,w.employer,w.address,w.insurance_rate,
                       l.year,l.month,l.list_number,l.contract_row,
                       l.insured_rate_bps,l.employer_rate_bps,l.unemployment_rate_bps,
-                      l.employer_relief_amount,l.employer_relief_reference
+                      l.employer_relief_amount,l.employer_relief_reference,l.rates_confirmed
                FROM insurance_lists l JOIN workshops w ON w.id=l.workshop_id
                WHERE l.id=?""",
             arrayOf(listId.toString())
@@ -245,6 +489,7 @@ internal object TaminDiskExport {
                 insuredRate = c.getInt(9),
                 employerRate = c.getInt(10),
                 unemploymentRate = c.getInt(11),
+                confirmed = c.getInt(14) == 1,
                 relief = c.getLong(12),
                 reliefReference = c.getString(13) ?: ""
             )

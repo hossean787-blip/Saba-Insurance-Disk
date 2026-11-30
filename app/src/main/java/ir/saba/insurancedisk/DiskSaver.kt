@@ -11,12 +11,17 @@ import java.io.File
 internal object DiskSaver {
     private const val FOLDER = "Sura"
 
-    fun save(context: Context, fileName: String, bytes: ByteArray): String {
+    fun save(
+        context: Context,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String = "application/octet-stream"
+    ): String {
         if (Build.VERSION.SDK_INT >= 29) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER)
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }

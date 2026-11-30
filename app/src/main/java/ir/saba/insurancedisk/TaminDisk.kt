@@ -242,24 +242,32 @@ internal object TaminDisk {
             errors.add("کد کارگاه باید عددی و حداکثر ۱۰ رقم باشد؛ کد فعلی: «${summary.workshopCode}»")
         }
         if (summary.people == 0) errors.add("لیست هیچ بیمه‌شده‌ای ندارد؛ ابتدا کارکنان را به لیست اضافه کنید.")
-        people.forEachIndexed { index, person ->
-            val who = sanitize("${person.firstName} ${person.lastName}").ifEmpty { "ردیف ${index + 1}" }
-            if (!person.insuranceNo.matches(Regex("[0-9]{1,10}"))) {
-                errors.add("$who: شماره بیمه باید عددی و حداکثر ۱۰ رقم باشد (مقدار: «${person.insuranceNo}»).")
-            }
-            if (!EmployeeRules.validNationalId(person.nationalId)) {
-                errors.add("$who: کد ملی ۱۰ رقمی معتبر نیست؛ در پرونده کارمند اصلاح کنید.")
-            }
-            if (sanitize(person.firstName).isEmpty() || sanitize(person.lastName).isEmpty()) {
-                errors.add("$who: نام و نام خانوادگی باید جداگانه در پرونده کارمند ثبت شود.")
-            }
-            if (person.gender != "مرد" && person.gender != "زن") {
-                errors.add("$who: جنسیت باید «مرد» یا «زن» باشد.")
-            }
-            if (person.days !in 0..31) errors.add("$who: روزهای کارکرد باید بین ۰ و ۳۱ باشد.")
-            if (person.days > 0 && person.dailyWage <= 0L) {
-                errors.add("$who: برای روزهای کارکرد مثبت، دستمزد روزانه باید بزرگ‌تر از صفر باشد.")
-            }
+        people.forEachIndexed { index, person -> errors.addAll(personProblems(person, index)) }
+        return errors
+    }
+
+    /**
+     * Identity rules for one insured person. Shared by the disk export and the
+     * pre-flight check so both screens report exactly the same blocking reasons.
+     */
+    fun personProblems(person: DiskPerson, index: Int): List<String> {
+        val errors = mutableListOf<String>()
+        val who = sanitize("${person.firstName} ${person.lastName}").ifEmpty { "ردیف ${index + 1}" }
+        if (!person.insuranceNo.matches(Regex("[0-9]{1,10}"))) {
+            errors.add("$who: شماره بیمه باید عددی و حداکثر ۱۰ رقم باشد (مقدار: «${person.insuranceNo}»).")
+        }
+        if (!EmployeeRules.validNationalId(person.nationalId)) {
+            errors.add("$who: کد ملی ۱۰ رقمی معتبر نیست؛ در پرونده کارمند اصلاح کنید.")
+        }
+        if (sanitize(person.firstName).isEmpty() || sanitize(person.lastName).isEmpty()) {
+            errors.add("$who: نام و نام خانوادگی باید جداگانه در پرونده کارمند ثبت شود.")
+        }
+        if (person.gender != "مرد" && person.gender != "زن") {
+            errors.add("$who: جنسیت باید «مرد» یا «زن» باشد.")
+        }
+        if (person.days !in 0..31) errors.add("$who: روزهای کارکرد باید بین ۰ و ۳۱ باشد.")
+        if (person.days > 0 && person.dailyWage <= 0L) {
+            errors.add("$who: برای روزهای کارکرد مثبت، دستمزد روزانه باید بزرگ‌تر از صفر باشد.")
         }
         return errors
     }

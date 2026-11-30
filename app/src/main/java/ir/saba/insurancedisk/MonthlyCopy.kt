@@ -33,7 +33,8 @@ internal object MonthlyCopy {
         val seniorityDaily: Long = 0L,
         val maritalAllowance: Long = 0L,
         val nonSubjectBenefits: Long = 0L,
-        val hardship: Boolean = false
+        val hardship: Boolean = false,
+        val active: Boolean = true
     )
 
     data class Planned(
@@ -81,7 +82,8 @@ internal object MonthlyCopy {
         val skipped = mutableListOf<String>()
         source.forEach { row ->
             when {
-                row.workshopId == null || row.workshopId != workshopId -> skipped.add(row.name)
+                row.workshopId == null || row.workshopId != workshopId || !row.active ->
+                    skipped.add(row.name)
                 else -> {
                     val days = if (options.days) row.days else 0
                     val wage = if (options.wages) row.dailyWage else 0L
@@ -152,7 +154,7 @@ internal object MonthlyCopy {
 
         val employees = linkedMapOf<Long, String>()
         db.rawQuery(
-            "SELECT id,COALESCE(first_name,''),COALESCE(last_name,''),name FROM employees WHERE workshop_id=?",
+            "SELECT id,COALESCE(first_name,''),COALESCE(last_name,''),name FROM employees WHERE workshop_id=? AND active=1",
             arrayOf(header.workshopId.toString())
         ).use { c ->
             while (c.moveToNext()) {
@@ -164,7 +166,7 @@ internal object MonthlyCopy {
         db.rawQuery(
             """SELECT e.id,e.workshop_id,COALESCE(e.first_name,''),COALESCE(e.last_name,''),e.name,
                       i.days,i.daily_wage,i.benefits,i.seniority_daily,i.marital_allowance,
-                      i.non_subject_benefits,i.hardship_eligible
+                      i.non_subject_benefits,i.hardship_eligible,e.active
                FROM insurance_list_items i JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.personnel_no,e.id""",
             arrayOf(sourceListId.toString())
@@ -178,15 +180,21 @@ internal object MonthlyCopy {
                         name = name.ifEmpty { c.getString(4) ?: "" },
                         days = c.getInt(5), dailyWage = c.getLong(6), benefits = c.getLong(7),
                         seniorityDaily = c.getLong(8), maritalAllowance = c.getLong(9),
-                        nonSubjectBenefits = c.getLong(10), hardship = c.getInt(11) == 1
+                        nonSubjectBenefits = c.getLong(10), hardship = c.getInt(11) == 1,
+                        active = c.getInt(12) == 1
                     )
                 )
             }
         }
         val plan = plan(sourceRows, header.workshopId, employees, options)
-        require(plan.rows.isNotEmpty()) { "هیچ کارمندی برای انتقال وجود ندارد." }
 
         val notes = mutableListOf<String>()
+        if (plan.rows.isEmpty()) {
+            notes.add("هیچ کارمند فعالی برای انتقال نبود؛ لیست جدید خالی ساخته شد و می‌توانید کارکنان را اضافه کنید.")
+        }
+        if (plan.skipped.isNotEmpty()) {
+            notes.add("${plan.skipped.size} نفر غیرفعال یا خارج از کارگاه منتقل نشدند؛ سوابق قبلی آن‌ها حفظ شده است.")
+        }
         if (!options.days) notes.add("روزهای کارکرد منتقل نشد؛ ماه جدید با صفر شروع می‌شود.")
         if (!options.wages) notes.add("دستمزد روزانه و مزایای ماهانه منتقل نشد.")
         if (!options.allowances) notes.add("پایه سنوات، حق تأهل، مزایای غیرمشمول و مشاغل سخت منتقل نشد.")

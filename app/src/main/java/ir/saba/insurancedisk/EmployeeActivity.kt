@@ -19,6 +19,8 @@ class EmployeeActivity : Activity() {
     private lateinit var gender: Spinner
     private lateinit var nationality: Spinner
     private lateinit var workshopPicker: Spinner
+    private lateinit var employmentStatus: Spinner
+    private val optionalFields=setOf("hire_date","end_date","bank_account")
     private var workshops=listOf<Pair<Long,String>>()
     private var selectedId: Long? = null
     private var editing = false
@@ -142,7 +144,7 @@ class EmployeeActivity : Activity() {
         var unassigned=0
         store.readableDatabase.rawQuery(
             """SELECT e.id,e.insurance_no,e.personnel_no,e.last_name,e.first_name,e.job_title,e.national_id,
-                      COALESCE(w.name,'بدون کارگاه') FROM employees e
+                      COALESCE(w.name,'بدون کارگاه'),e.active FROM employees e
                LEFT JOIN workshops w ON w.id=e.workshop_id
                WHERE e.insurance_no LIKE ? OR e.personnel_no LIKE ? OR e.last_name LIKE ?
                   OR e.first_name LIKE ? OR e.job_title LIKE ? OR e.national_id LIKE ?
@@ -161,7 +163,10 @@ class EmployeeActivity : Activity() {
                     contentDescription="انتخاب کارمند: ${c.getString(4)} ${c.getString(3)}"
                     setOnClickListener { load(id) }
                 }
-                card.addView(label("${c.getString(4)} ${c.getString(3)}  •  ${c.getString(2)}",15f,blue).apply {
+                val inactive=c.getInt(8)!=1
+                card.addView(label("${c.getString(4)} ${c.getString(3)}  •  ${c.getString(2)}"+
+                    if(inactive)"  •  غیرفعال" else "",15f,
+                    if(inactive)muted else blue).apply {
                     setTypeface(null,Typeface.BOLD)
                 })
                 card.addView(label("کارگاه: $assigned  |  بیمه: ${c.getString(1)}",13f,if(assigned=="بدون کارگاه")Color.rgb(166,72,23) else muted))
@@ -186,21 +191,29 @@ class EmployeeActivity : Activity() {
         gender=spinnerBox("جنسیت",listOf("انتخاب کنید","مرد","زن"))
         nationality=spinnerBox("ملیت",listOf("انتخاب کنید","ایرانی","غیرایرانی"))
         pair("job_title","عنوان شغل","job_code","کد شغل",false,true)
+        pair("hire_date","تاریخ استخدام (اختیاری)","end_date","تاریخ خاتمه (اختیاری)")
+        field(root,"bank_account","شماره حساب یا شبا (اختیاری)")
+        employmentStatus=spinnerBox("وضعیت اشتغال",listOf("فعال","غیرفعال"))
+        root.addView(label(
+            "تاریخ‌ها به شکل ۱۳۷۰/۰۱/۰۱ ثبت می‌شوند. کارمند غیرفعال از لیست‌های ماه بعد و لیست جدید کنار گذاشته می‌شود و سوابق قبلی او حفظ می‌ماند.",
+            11.5f,muted).apply{setPadding(dp(4),0,dp(4),dp(12))})
     }
     private fun enable(value:Boolean) {
         editing=value
         fields.forEach { (key,e)->e.isEnabled=value && key!="personnel_no" }
         gender.isEnabled=value;nationality.isEnabled=value;workshopPicker.isEnabled=value
+        employmentStatus.isEnabled=value
     }
     private fun clear(start:Boolean) {
         selectedId=null
         fields.forEach { (key,e)->e.setText(if(key=="personnel_no")"خودکار" else "") }
-        gender.setSelection(0);nationality.setSelection(0);workshopPicker.setSelection(0);enable(start)
+        gender.setSelection(0);nationality.setSelection(0);workshopPicker.setSelection(0)
+        employmentStatus.setSelection(0);enable(start)
     }
     private fun load(id:Long) {
         val keys=fields.keys.toList()
         val columns=keys.joinToString(",")
-        store.readableDatabase.rawQuery("SELECT $columns,gender,nationality,workshop_id FROM employees WHERE id=?",arrayOf(id.toString())).use { c->
+        store.readableDatabase.rawQuery("SELECT $columns,gender,nationality,workshop_id,active FROM employees WHERE id=?",arrayOf(id.toString())).use { c->
             if(c.moveToFirst()) {
                 selectedId=id
                 keys.forEachIndexed { i,key->fields[key]?.setText(c.getString(i) ?: "") }
@@ -208,6 +221,7 @@ class EmployeeActivity : Activity() {
                 nationality.setSelection(listOf("انتخاب کنید","ایرانی","غیرایرانی").indexOf(c.getString(keys.size+1)).coerceAtLeast(0))
                 val assigned=workshops.indexOfFirst { it.first==c.getLong(keys.size+2) }
                 workshopPicker.setSelection(assigned+1)
+                employmentStatus.setSelection(if(c.getInt(keys.size+3)==1)0 else 1)
                 if(assigned<0)toast("این کارمند کارگاه ندارد؛ با ویرایش، کارگاه را انتخاب کنید.")
                 enable(false)
             }
@@ -221,15 +235,21 @@ class EmployeeActivity : Activity() {
         val insuranceNo=EmployeeRules.normalizeInsuranceNo(values["insurance_no"] ?: "")
         if(insuranceNo==null){toast("شماره بیمه باید ۱ تا ۱۰ رقم و غیرصفر باشد");return}
         values["insurance_no"]=insuranceNo
-        listOf("national_id","birth_date","job_code","birth_cert_no").forEach { key ->
+        listOf("national_id","birth_date","job_code","birth_cert_no",
+            "hire_date","end_date").forEach { key ->
             values[key]=EmployeeRules.normalizeDigits(values[key] ?: "")
         }
-        if(fields.keys.filter { it!="personnel_no" }.any { values[it].isNullOrBlank() }
+        if(fields.keys.filter { it!="personnel_no" && it !in optionalFields }
+                .any { values[it].isNullOrBlank() }
             || gender.selectedItemPosition==0 || nationality.selectedItemPosition==0) {
             toast("تمام اطلاعات پرسنل الزامی است");return
         }
         if(!EmployeeRules.validNationalId(values["national_id"] ?: "")){toast("کد ملی معتبر نیست");return}
         if(!EmployeeRules.validSolarDate(values["birth_date"] ?: "")){toast("تاریخ تولد معتبر نیست؛ نمونه: ۱۳۷۰/۰۱/۰۱");return}
+        if(!EmployeeRules.validEmploymentRange(values["hire_date"] ?: "",values["end_date"] ?: "")){
+            toast("تاریخ استخدام یا خاتمه معتبر نیست؛ تاریخ خاتمه نمی‌تواند قبل از استخدام باشد")
+            return
+        }
         if(!EmployeeRules.validJobCode(values["job_code"] ?: "")){toast("کد شغل باید عددی باشد");return}
         val id=selectedId
         val db=store.writableDatabase
@@ -253,6 +273,7 @@ class EmployeeActivity : Activity() {
             put("workshop_id",workshopId)
             put("gender",gender.selectedItem.toString())
             put("nationality",nationality.selectedItem.toString())
+            put("active",if(employmentStatus.selectedItemPosition==0)1 else 0)
         }
         try {
             if(id==null) {

@@ -38,4 +38,14 @@ internal object EmployeeRules {
     }
     fun validJobCode(raw:String):Boolean =
         normalizeDigits(raw.trim()).matches(Regex("[0-9]+"))
+
+    /** Employment dates are optional, but an end date cannot precede the hire date. */
+    fun validEmploymentRange(hireDate:String,endDate:String):Boolean {
+        val hire=normalizeDigits(hireDate.trim())
+        val end=normalizeDigits(endDate.trim())
+        if(hire.isNotEmpty() && !validSolarDate(hire))return false
+        if(end.isNotEmpty() && !validSolarDate(end))return false
+        if(hire.isNotEmpty() && end.isNotEmpty() && hire>end)return false
+        return true
+    }
 }

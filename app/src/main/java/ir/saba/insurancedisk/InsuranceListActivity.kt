@@ -16,6 +16,10 @@ import android.widget.*
 import java.lang.Math
 
 class InsuranceListActivity : Activity() {
+    private companion object {
+        const val CHECK_REQUEST = 72
+    }
+
     private data class Workshop(val id:Long,val name:String,val code:String,val rate:Double,
         val contractRow:String,val employer:String,val address:String)
     private val store by lazy { MainActivity.Store(this) }
@@ -485,6 +489,11 @@ class InsuranceListActivity : Activity() {
             startActivity(android.content.Intent(this,WorkDetailActivity::class.java)
                 .putExtra("list_id",id))
         },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("کنترل نهایی پیش از تأیید لیست","☑"){
+            startActivityForResult(
+                android.content.Intent(this,ListCheckActivity::class.java)
+                    .putExtra(ListCheckActivity.EXTRA_LIST_ID,id),CHECK_REQUEST)
+        },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         details.addView(action("تهیه فایل دیسکت رسمی (DBF)","⤓"){ exportDisk(id) },
             LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         details.addView(action("کپی این لیست به ماه بعد","⎘"){ copyToNextMonth(id) },
@@ -493,6 +502,8 @@ class InsuranceListActivity : Activity() {
             startActivity(android.content.Intent(this,ExcelImportActivity::class.java)
                 .putExtra("list_id",id))
         },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("خروجی Excel این لیست","⇩"){ exportExcel(id) },
+            LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         data class Config(
             val year:Int,val month:Int,val rate:Double,
             val insured:Int,val employer:Int,val unemployment:Int,
@@ -619,7 +630,7 @@ class InsuranceListActivity : Activity() {
         val days=check("روزهای کارکرد")
         val wages=check("دستمزد روزانه و مزایای ماهانه")
         val allowances=check("پایه سنوات، حق تأهل و مزایای غیرمشمول")
-        val added=check("افزودن کارکنان جدید کارگاه با مقدار صفر")
+        val added=check("افزودن کارکنان فعال جدید کارگاه با مقدار صفر")
         listOf(days,wages,allowances,added).forEach{box.addView(it)}
         AlertDialog.Builder(this)
             .setTitle("کپی لیست به ماه بعد")
@@ -649,7 +660,7 @@ class InsuranceListActivity : Activity() {
                         .append("کارمند منتقل‌شده: ").append(report.plan.copied).append("\n")
                         .append("کارمند جدید کارگاه: ").append(report.plan.added).append("\n")
                     if(report.plan.skipped.isNotEmpty())
-                        text.append("کارکنان خارج از کارگاه منتقل نشدند: ")
+                        text.append("کارکنان غیرفعال یا خارج از کارگاه منتقل نشدند: ")
                             .append(report.plan.skipped.joinToString("، ")).append("\n")
                     report.notes.forEach{text.append("• ").append(it).append("\n")}
                     AlertDialog.Builder(this).setTitle("کپی انجام شد")
@@ -665,6 +676,7 @@ class InsuranceListActivity : Activity() {
     }
 
     private var pendingDiskExport:Long?=null
+    private var pendingExcelExport:Long?=null
 
     private fun exportDisk(listId:Long){
         if(android.os.Build.VERSION.SDK_INT<29 && checkSelfPermission(
@@ -719,16 +731,72 @@ class InsuranceListActivity : Activity() {
         }.start()
     }
 
+    private fun exportExcel(listId:Long){
+        if(android.os.Build.VERSION.SDK_INT<29 && checkSelfPermission(
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            )!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            pendingExcelExport=listId
+            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),73)
+            return
+        }
+        msg("در حال ساخت فایل Excel…")
+        Thread{
+            val outcome=runCatching{ExcelExport.monthlyList(store.readableDatabase,listId)}
+            runOnUiThread{
+                outcome.fold({result->
+                    val saved=runCatching{
+                        DiskSaver.save(this,result.fileName,result.bytes,
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    }
+                    saved.fold({path->
+                        val text=StringBuilder()
+                            .append("فایل Excel ساخته شد:\n").append(path).append("\n\n")
+                            .append("بیمه‌شده: ").append(result.people).append(" نفر")
+                        if(result.warnings.isNotEmpty())
+                            text.append("\n\nهشدارها:\n")
+                                .append(result.warnings.take(6).joinToString("\n"){ "• $it" })
+                        AlertDialog.Builder(this).setTitle("خروجی Excel آماده شد")
+                            .setMessage(text.toString())
+                            .setPositiveButton("بستن",null).show()
+                    },{error->
+                        AlertDialog.Builder(this).setTitle("ذخیره فایل Excel انجام نشد")
+                            .setMessage(error.message ?: "دسترسی به حافظه ممکن نشد")
+                            .setPositiveButton("بستن",null).show()
+                    })
+                },{error->
+                    AlertDialog.Builder(this).setTitle("خروجی Excel متوقف شد")
+                        .setMessage(error.message ?: "خطای نامشخص در ساخت فایل")
+                        .setPositiveButton("بستن",null).show()
+                })
+            }
+        }.start()
+    }
+
+    @Deprecated("Android activity result API used by the pre-flight screen.")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=CHECK_REQUEST||resultCode!=RESULT_OK)return
+        val id=data?.getLongExtra(ListCheckActivity.EXTRA_EXPORT_LIST_ID,selectedId?:0L) ?: (selectedId?:0L)
+        if(id>0L)exportDisk(id)
+    }
+
     override fun onRequestPermissionsResult(
         requestCode:Int,permissions:Array<out String>,grantResults:IntArray
     ){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
-        if(requestCode!=71)return
-        val id=pendingDiskExport
-        pendingDiskExport=null
-        if(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED && id!=null)
-            exportDisk(id)
-        else msg("برای ذخیره فایل دیسکت، اجازه ذخیره‌سازی لازم است")
+        if(requestCode!=71 && requestCode!=73)return
+        val granted=grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED
+        if(requestCode==71){
+            val id=pendingDiskExport
+            pendingDiskExport=null
+            if(granted && id!=null)exportDisk(id)
+            else msg("برای ذخیره فایل دیسکت، اجازه ذخیره‌سازی لازم است")
+            return
+        }
+        val excelId=pendingExcelExport
+        pendingExcelExport=null
+        if(granted && excelId!=null)exportExcel(excelId)
+        else msg("برای ذخیره فایل Excel، اجازه ذخیره‌سازی لازم است")
     }
 
     private fun save(){
@@ -835,7 +903,7 @@ class InsuranceListActivity : Activity() {
                     db.execSQL("""INSERT OR IGNORE INTO insurance_list_items(
                             list_id,employee_id,days,daily_wage,benefits,seniority_daily,
                             marital_allowance,non_subject_benefits,work_detail_completed)
-                        SELECT ?,id,0,0,0,0,0,0,0 FROM employees WHERE workshop_id=?""",
+                        SELECT ?,id,0,0,0,0,0,0,0 FROM employees WHERE workshop_id=? AND active=1""",
                         arrayOf(newListId,workshop.id))
                 }
                 db.setTransactionSuccessful()
