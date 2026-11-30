@@ -19,7 +19,38 @@ class MainActivity : Activity() {
     class Store(context: android.content.Context): SQLiteOpenHelper(context,"insurance.db",null,VERSION) {
         companion object {
             /** Schema version; kept in one place for migrations and backups. */
-            const val VERSION = 10
+            const val VERSION = Migrations.SCHEMA_VERSION
+        }
+
+        private val appContext = context.applicationContext
+        @Volatile private var preMigrationBackup: String? = null
+        @Volatile private var backupPrepared = false
+
+        /**
+         * A full file copy is made before SQLiteOpenHelper is allowed to upgrade the
+         * schema. If the copy cannot be validated, opening the database fails without
+         * touching the existing data.
+         */
+        override fun getWritableDatabase(): SQLiteDatabase {
+            prepareMigrationBackup()
+            return super.getWritableDatabase()
+        }
+
+        private fun prepareMigrationBackup() {
+            if (backupPrepared) return
+            synchronized(this) {
+                if (backupPrepared) return
+                preMigrationBackup = MigrationBackup.prepareIfNeeded(
+                    appContext, databaseName, VERSION
+                )?.path
+                backupPrepared = true
+            }
+        }
+
+        private fun appVersion(): String = try {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName.orEmpty()
+        } catch (error: Exception) {
+            ""
         }
         private fun addPayrollV6(db:SQLiteDatabase){
             db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN seniority_daily INTEGER NOT NULL DEFAULT 0")
@@ -57,6 +88,7 @@ class MainActivity : Activity() {
             db.execSQL("CREATE TABLE insurance_list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER NOT NULL, employee_id INTEGER NOT NULL, days INTEGER NOT NULL, daily_wage INTEGER NOT NULL, benefits INTEGER NOT NULL DEFAULT 0, work_detail_completed INTEGER NOT NULL DEFAULT 0, hardship_eligible INTEGER NOT NULL DEFAULT 0, UNIQUE(list_id,employee_id))")
             addPayrollV6(db)
             addEmploymentV10(db)
+            Migrations.onCreate(db)
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if(oldVersion<2) {
@@ -83,13 +115,40 @@ class MainActivity : Activity() {
             if(oldVersion<8)addMonthlyListV8(db)
             if(oldVersion<9)addPayrollV9(db)
             if(oldVersion<10)addEmploymentV10(db)
+            // Legacy steps above are kept unchanged. The versioned engine starts at
+            // the last legacy version and applies every newer step transactionally.
+            Migrations.migrate(
+                db,
+                fromVersion = maxOf(oldVersion, 10),
+                toVersion = newVersion,
+                appVersion = appVersion(),
+                backupPath = preMigrationBackup
+            )
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db=Store(this)
+        try {
+            db.writableDatabase
+        } catch (error: Exception) {
+            showMigrationFailure(error)
+            return
+        }
         home()
+    }
+
+    /**
+     * A failed migration must never crash or show an empty database as if data was
+     * lost. The old data is still on disk and the pre-migration backup is reported.
+     */
+    private fun showMigrationFailure(error: Throwable) {
+        page("پایگاه داده باز نشد")
+        text("مهاجرت پایگاه داده انجام نشد.", 18f)
+        text("اطلاعات قبلی حذف یا جایگزین نشده است. برنامه را نبندید و از پشتیبان تهیه‌شده نگهداری کنید.", 14f)
+        text(error.message ?: "خطای نامشخص در باز کردن پایگاه داده", 13f)
+        button("بستن") { finish() }
     }
 
     // Keep the SQL-backed dashboard accurate after returning from the editor screens.

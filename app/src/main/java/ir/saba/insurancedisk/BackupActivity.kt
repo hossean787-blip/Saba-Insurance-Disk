@@ -126,6 +126,16 @@ class BackupActivity : Activity() {
         body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
         body.addView(
+            label("وضعیت ساختار و مهاجرت", 16f, blue).apply {
+                setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, dp(8))
+            }
+        )
+        body.addView(
+            migrationStatusCard(),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+        )
+
+        body.addView(
             label("ساخت نسخهٔ پشتیبان", 16f, blue).apply {
                 setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, dp(8))
             }
@@ -170,6 +180,51 @@ class BackupActivity : Activity() {
             ).apply { setPadding(dp(4), dp(9), dp(4), dp(4)) }
         )
     }
+
+    private fun migrationStatusCard(): View {
+        val status = runCatching { Migrations.status(store.readableDatabase) }.getOrNull()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(Color.WHITE, 13, border)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        fun row(key: String, value: String, color: Int = ink) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dp(9), dp(8), dp(9), dp(8))
+            }
+            line.addView(label(key, 12f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+            line.addView(label(value, 12f, color), LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(line)
+        }
+        row("نسخهٔ ساختار", MainActivity.Store.VERSION.toString())
+        row(
+            "آخرین مهاجرت",
+            status?.let { "v${it.version} • ${migrationTime(it.appliedAt)}" } ?: "ثبت نشده"
+        )
+        row(
+            "پشتیبان پیش از مهاجرت",
+            status?.backupPath?.takeIf { it.isNotBlank() } ?: "—"
+        )
+        row(
+            "مغایرت‌های شناسایی‌شده",
+            (status?.issues?.size ?: 0).toString(),
+            if ((status?.issues?.size ?: 0) > 0) danger else good
+        )
+        status?.issues?.forEach { issue ->
+            card.addView(
+                label("• ${issue.message}: ${issue.rows} ردیف", 11f, danger).apply {
+                    setPadding(dp(11), dp(5), dp(11), dp(5))
+                }
+            )
+        }
+        return card
+    }
+
+    private fun migrationTime(value: Long): String =
+        java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date(value))
 
     private fun currentCounts(): IntArray {
         fun count(table: String): Int = runCatching {
