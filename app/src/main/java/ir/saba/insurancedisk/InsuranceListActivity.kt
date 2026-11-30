@@ -106,15 +106,45 @@ class InsuranceListActivity : Activity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor=SuraUi.charcoal
-        workshops=mutableListOf<Workshop>().also { all ->
-            store.readableDatabase.rawQuery(
-                "SELECT id,name,code,insurance_rate,contract_row,employer,address FROM workshops ORDER BY name,code",null
-            ).use { c->while(c.moveToNext())
-                all.add(Workshop(c.getLong(0),c.getString(1),c.getString(2),c.getDouble(3),
-                    c.getString(4) ?: "000",c.getString(5) ?: "",c.getString(6) ?: ""))
+        reloadWorkshops()
+        draw()
+    }
+
+    /**
+     * Always read the current workshop rows from the shared local database.
+     * The list screen may remain alive while the user creates or edits a workshop
+     * elsewhere, so the in-memory snapshot must not be treated as authoritative.
+     */
+    private fun reloadWorkshops() {
+        val latest = mutableListOf<Workshop>()
+        store.readableDatabase.rawQuery(
+            "SELECT id,name,code,insurance_rate,contract_row,employer,address FROM workshops ORDER BY name,code",
+            null
+        ).use { c ->
+            while(c.moveToNext()) {
+                latest.add(Workshop(
+                    c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "",
+                    c.getDouble(3), c.getString(4) ?: "000",
+                    c.getString(5) ?: "", c.getString(6) ?: ""
+                ))
             }
         }
-        draw()
+        workshops = latest
+        if(::workshopField.isInitialized) {
+            val previousId = workshops.getOrNull(workshopField.selectedItemPosition - 1)?.id
+            workshopField.adapter = ArrayAdapter(
+                this, android.R.layout.simple_spinner_dropdown_item,
+                listOf("انتخاب کارگاه") + workshops.map { "${it.name} — ${it.code}" }
+            )
+            val selectedIndex = previousId?.let { id -> workshops.indexOfFirst { it.id == id } } ?: -1
+            workshopField.setSelection(if(selectedIndex >= 0) selectedIndex + 1 else 0)
+            if(::workshopEmployerInfo.isInitialized) updateWorkshopInfo()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if(::workshopField.isInitialized) reloadWorkshops()
     }
     private fun draw(){
         root=LinearLayout(this).apply {
@@ -324,9 +354,17 @@ class InsuranceListActivity : Activity() {
         contractRowField.setSelection(options.indexOf(wanted).takeIf{it>=0} ?: 0)
     }
     private fun startNew(){
+        // Re-query immediately before validation; a stale in-memory list must not
+        // incorrectly report that no workshop exists.
+        reloadWorkshops()
         cancel(initial=true)
-        if(workshops.isEmpty()){msg("ابتدا کارگاه ثبت کنید");return}
+        if(workshops.isEmpty()){
+            msg("هیچ کارگاهی در پایگاه داده پیدا نشد؛ فهرست کارگاه‌ها را بازخوانی کنید.")
+            return
+        }
         editable(true)
+        if(workshops.size == 1) workshopField.setSelection(1)
+        updateWorkshopInfo()
         formHint.text="لیست جدید: کارگاه، سال و ماه را وارد و «ثبت» را بزنید."
         refreshRows()
     }
