@@ -84,7 +84,15 @@ class EmployeeExcelTest {
         ).map { XlsxWriter.Cell.Text(it) }
         val rows = sheet(listOf(XlsxWriter.Cell.Text("فهرست")), headers, workbookRow())
         EmployeeExcel.import(db, rows)
-        val duplicate = rows.dropLast(1) + listOf(workbookRow(firstName = "نام جدید"))
+        val duplicate = sheet(
+            listOf(XlsxWriter.Cell.Text("فهرست")),
+            listOf(
+                "کد کارگاه","نام کارگاه","شماره پرسنلی","شماره بیمه","نام","نام خانوادگی",
+                "نام پدر","شماره شناسنامه","کد ملی","تاریخ تولد","شهر محل صدور","جنسیت",
+                "ملیت","عنوان شغل","کد شغل","تاریخ استخدام","تاریخ خاتمه","شماره حساب یا شبا","وضعیت"
+            ).map { XlsxWriter.Cell.Text(it) },
+            workbookRow(firstName = "نام جدید")
+        )
         val report = EmployeeExcel.import(db, duplicate)
         assertEquals(0, report.inserted)
         assertEquals(1, report.skipped)
