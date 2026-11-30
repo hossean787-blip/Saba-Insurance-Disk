@@ -274,6 +274,7 @@ class EmployeeActivity : Activity() {
         }
         val data=ContentValues().apply {
             values.forEach { (key,v)->if(key!="personnel_no")put(key,v) }
+            put("name",((values["first_name"] ?: "")+" "+(values["last_name"] ?: "")).trim())
             put("workshop_id",workshopId)
             put("gender",gender.selectedItem.toString())
             put("nationality",nationality.selectedItem.toString())
@@ -290,7 +291,7 @@ class EmployeeActivity : Activity() {
                 } finally { db.endTransaction() }
             } else db.update("employees",data,"id=?",arrayOf(id.toString()))
             toast("اطلاعات پرسنلی ذخیره شد");render()
-        } catch(ex:Exception){toast("خطا در ذخیره اطلاعات")}
+        } catch(ex:Exception){toast("خطا در ذخیره اطلاعات: ${ex.message ?: "خطای نامشخص"}")}
     }
     private fun deleteSelected() {
         val id=selectedId ?: run {toast("ابتدا کارمند را انتخاب کنید");return}
