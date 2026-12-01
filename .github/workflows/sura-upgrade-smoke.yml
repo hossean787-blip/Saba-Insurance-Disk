@@ -89,8 +89,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072
           script: |
-            export LEGACY_APK="$RUNNER_TEMP/legacy.apk" NEW_APK="$RUNNER_TEMP/current.apk"
-            bash .github/scripts/sura-upgrade-smoke.sh
+            LEGACY_APK="$RUNNER_TEMP/legacy.apk" NEW_APK="$RUNNER_TEMP/current.apk" bash .github/scripts/sura-upgrade-smoke.sh
       - name: Upload upgrade evidence
         if: always()
         uses: actions/upload-artifact@v4
