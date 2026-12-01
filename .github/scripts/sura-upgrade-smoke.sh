@@ -64,10 +64,30 @@ pull_database() {
     head -c 240 "$target" | od -An -tx1c >&2
     fail "private database pull returned non-SQLite content"
   fi
-  # A non-empty WAL means rows may not be in the main file yet.
+  # SQLite may keep committed pages in WAL after the app is force-stopped.
+  # Pull the sidecar too, then let host SQLite checkpoint it into the main file.
   local wal_size
   wal_size=$(adb shell run-as "$PACKAGE" stat -c %s databases/insurance.db-wal 2>/dev/null | tr -d '\r' || true)
-  [ -z "$wal_size" ] || [ "$wal_size" = "0" ] || fail "database WAL is not checkpointed ($wal_size bytes)"
+  if [ -n "$wal_size" ] && [ "$wal_size" != "0" ]; then
+    adb exec-out run-as "$PACKAGE" sh -c 'cat databases/insurance.db-wal' > "${target}-wal"
+    local shm_size
+    shm_size=$(adb shell run-as "$PACKAGE" stat -c %s databases/insurance.db-shm 2>/dev/null | tr -d '\r' || true)
+    if [ -n "$shm_size" ] && [ "$shm_size" != "0" ]; then
+      adb exec-out run-as "$PACKAGE" sh -c 'cat databases/insurance.db-shm' > "${target}-shm"
+    fi
+    python3 - "$target" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+result = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+if result and result[0] != 0:
+    raise SystemExit(f"WAL checkpoint remained busy: {result}")
+integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+if integrity != "ok":
+    raise SystemExit(f"SQLite integrity check failed: {integrity}")
+db.close()
+PY
+    rm -f "${target}-wal" "${target}-shm"
+  fi
 }
 
 push_database() {
