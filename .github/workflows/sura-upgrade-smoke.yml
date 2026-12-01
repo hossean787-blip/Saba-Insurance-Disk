@@ -20,13 +20,14 @@ on:
       - 'app/src/main/java/ir/saba/insurancedisk/Backup.kt'
       - 'app/src/main/java/ir/saba/insurancedisk/**'
   push:
-    branches: [main]
+    branches:
+      - main
+      - fix/employee-excel-workshop-refresh-v2
     paths:
       - '.github/workflows/sura-upgrade-smoke.yml'
       - '.github/scripts/sura-upgrade-smoke.sh'
-      - 'app/src/main/java/ir/saba/insurancedisk/Migrations.kt'
-      - 'app/src/main/java/ir/saba/insurancedisk/MainActivity.kt'
-      - 'app/src/main/java/ir/saba/insurancedisk/Backup.kt'
+      - 'app/src/main/java/ir/saba/insurancedisk/**'
+      - 'app/build.gradle.kts'
 
 permissions:
   contents: read
