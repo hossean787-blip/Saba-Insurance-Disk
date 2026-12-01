@@ -9,6 +9,15 @@ on:
         description: Commit/tag of the old build to upgrade from
         required: true
         default: df334b82cc70ce4cd14fb0c81a1bb1d7f9882200
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/sura-upgrade-smoke.yml'
+      - '.github/scripts/sura-upgrade-smoke.sh'
+      - 'app/src/main/java/ir/saba/insurancedisk/Migrations.kt'
+      - 'app/src/main/java/ir/saba/insurancedisk/MainActivity.kt'
+      - 'app/src/main/java/ir/saba/insurancedisk/Backup.kt'
+      - 'app/src/main/java/ir/saba/insurancedisk/**'
   push:
     branches: [main]
     paths:
