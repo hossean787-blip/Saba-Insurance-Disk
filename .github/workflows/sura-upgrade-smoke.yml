@@ -1,4 +1,5 @@
 name: SURA in-place upgrade smoke (old APK -> new APK)
+run-name: SURA upgrade verification - ${{ github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}
 
 # Builds the previous release from its commit and the current source, signs both
 # with the same debug key, then upgrades a real installed database on an emulator.
