@@ -52,8 +52,18 @@ pull_database() {
   local target="$1"
   adb shell am force-stop "$PACKAGE" || true
   sleep 3
-  adb exec-out run-as "$PACKAGE" cat databases/insurance.db > "$target"
+  # Confirm the app actually created a readable SQLite file before pulling it.
+  local remote_info
+  remote_info=$(adb shell run-as "$PACKAGE" sh -c 'ls -ln databases/insurance.db 2>&1; file databases/insurance.db 2>&1' | tr -d '\r' || true)
+  echo "$remote_info"
+  echo "$remote_info" | grep -q 'insurance.db' || fail "private database is missing; app may not have opened its database"
+  adb exec-out run-as "$PACKAGE" sh -c 'cat databases/insurance.db' > "$target"
   [ -s "$target" ] || fail "could not read the private database"
+  if ! head -c 16 "$target" | grep -aq 'SQLite format 3'; then
+    echo "Pulled database is not SQLite; first bytes:" >&2
+    head -c 240 "$target" | od -An -tx1c >&2
+    fail "private database pull returned non-SQLite content"
+  fi
   # A non-empty WAL means rows may not be in the main file yet.
   local wal_size
   wal_size=$(adb shell run-as "$PACKAGE" stat -c %s databases/insurance.db-wal 2>/dev/null | tr -d '\r' || true)
