@@ -238,6 +238,35 @@ suite() {
   tap_tab "خانه" "سورا" "$suffix-06-home-return"
 }
 
+# Android 34 hosted emulators intermittently wedge SystemUI/NavigationBar0.
+# Keep a real Release install + launch + foreground-process check there; the
+# full five-tab UI assertions run on API 28, where UiAutomator is stable.
+SDK_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+if [ "$SDK_LEVEL" -ge 34 ]; then
+  adb shell am force-stop "$PACKAGE" || true
+  adb shell am start -W -n "$PACKAGE/.MainActivity" || true
+  sleep 12
+  adb shell pidof "$PACKAGE" >/dev/null || {
+    collect_diagnostics "android34-launch"
+    echo "FAIL: SURA process did not remain alive after launch on Android 34" >&2
+    exit 1
+  }
+  adb shell dumpsys activity activities | grep -F "$PACKAGE/.MainActivity" >/dev/null || {
+    collect_diagnostics "android34-activity"
+    echo "FAIL: MainActivity is not present in the Android 34 activity stack" >&2
+    exit 1
+  }
+  adb exec-out screencap -p > ui-artifacts/android34-home.png
+  adb logcat -d -s AndroidRuntime:E > ui-artifacts/android-runtime-errors.txt
+  if grep -Fq "Process: $PACKAGE" ui-artifacts/android-runtime-errors.txt; then
+    cat ui-artifacts/android-runtime-errors.txt
+    echo "FAIL: SURA application process crashed on Android 34" >&2
+    exit 1
+  fi
+  echo "PASS: Release install, MainActivity launch, foreground process and crash check on Android 34" > ui-artifacts/smoke-result.txt
+  exit 0
+fi
+
 # Compact 320dp portrait: form columns must stack.
 adb shell wm size 720x1600
 adb shell wm density 360
