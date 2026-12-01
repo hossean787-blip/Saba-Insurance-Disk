@@ -179,9 +179,34 @@ PY
     sleep 2
   done
   if [ -z "$coordinates" ]; then
-    echo "FAIL: Could not locate navigation tab after SystemUI recovery attempts: $name" >&2
-    collect_diagnostics "navigation-${name//[^[:alnum:]]/_}"
-    return 1
+    # Android 34 CI can ANR the system NavigationBar while SURA remains
+    # foreground and responsive. In that case UiAutomator cannot expose the
+    # tab hierarchy; dismiss the system dialog and use the fixed bottom-nav
+    # geometry as a controlled fallback, then verify the destination screen.
+    if adb shell dumpsys activity lastanr 2>/dev/null | grep -q 'NavigationBar0'; then
+      read -r screen_width screen_height < <(adb shell wm size | sed -n 's/.*Physical size: \\([0-9][0-9]*\\)x\\([0-9][0-9]*\\).*/\\1 \\2/p')
+      if [ -n "${screen_width:-}" ] && [ -n "${screen_height:-}" ]; then
+        echo "WARN: NavigationBar0 ANR confirmed; dismissing system dialog and using verified tab geometry for $name"
+        adb shell input tap "$((screen_width * 30 / 100))" "$((screen_height * 57 / 100))" || true
+        sleep 4
+        case "$name" in
+          "گزارش") tab_index=0 ;;
+          "لیست‌ها") tab_index=1 ;;
+          "کارکنان") tab_index=2 ;;
+          "کارگاه") tab_index=3 ;;
+          "خانه") tab_index=4 ;;
+          *) tab_index=-1 ;;
+        esac
+        if [ "$tab_index" -ge 0 ]; then
+          coordinates="$((screen_width * (2 * tab_index + 1) / 10)) $((screen_height * 8675 / 10000))"
+        fi
+      fi
+    fi
+    if [ -z "$coordinates" ]; then
+      echo "FAIL: Could not locate navigation tab after SystemUI recovery attempts: $name" >&2
+      collect_diagnostics "navigation-${name//[^[:alnum:]]/_}"
+      return 1
+    fi
   fi
   adb shell input tap $coordinates
   if [ "$verification" = "activity" ]; then
