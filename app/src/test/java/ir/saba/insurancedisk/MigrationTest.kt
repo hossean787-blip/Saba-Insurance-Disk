@@ -54,7 +54,7 @@ class MigrationTest {
             val store = MainActivity.Store(context)
             val db = store.writableDatabase
             try {
-                assertEquals("نسخهٔ پایگاه داده پس از مهاجرت", 11, db.version)
+                assertEquals("نسخهٔ پایگاه داده پس از مهاجرت", 12, db.version)
                 assertEquals(1, count(db, "workshops"))
                 assertEquals(1, count(db, "employees"))
                 val expectedLists = if (version >= 4) 1 else 0
@@ -69,7 +69,7 @@ class MigrationTest {
                 assertTrue(Migrations.triggerExists(db, "trg_employee_workshop_insert"))
                 val status = Migrations.status(db)
                 assertNotNull("گزارش مهاجرت ثبت نشد", status)
-                assertEquals(11, status!!.version)
+                assertEquals(12, status!!.version)
                 assertEquals(1, status.counts["workshops"])
 
                 val backups = MigrationBackup.backupDirectory(context)
@@ -97,13 +97,14 @@ class MigrationTest {
             context.getDatabasePath("insurance.db").path, null, SQLiteDatabase.OPEN_READWRITE
         )
         try {
-            val first = Migrations.migrate(db, 10, 11)
+            val first = Migrations.migrate(db, 10, 12)
             assertTrue(first.appliedVersions.contains(11))
+            assertTrue(first.appliedVersions.contains(12))
 
-            val second = Migrations.migrate(db, 10, 11)
+            val second = Migrations.migrate(db, 10, 12)
             assertTrue("اجرای دوباره نباید مرحله‌ای اعمال کند", second.appliedVersions.isEmpty())
             assertEquals(first.before, second.before)
-            assertEquals(1, count(db, Migrations.LEDGER))
+            assertEquals(2, count(db, Migrations.LEDGER))
             assertEquals(1, count(db, "workshops"))
         } finally {
             db.close()
@@ -118,12 +119,12 @@ class MigrationTest {
             context.getDatabasePath("insurance.db").path, null, SQLiteDatabase.OPEN_READWRITE
         )
         try {
-            val failing = Migrations.Step(11, "test failure") { database ->
+            val failing = Migrations.Step(12, "test failure") { database ->
                 database.execSQL("CREATE INDEX idx_should_rollback ON workshops(code)")
                 throw IllegalStateException("boom")
             }
             assertThrows(Migrations.MigrationException::class.java) {
-                Migrations.run(db, 10, 11, listOf(failing))
+                Migrations.run(db, 10, 12, listOf(failing))
             }
             assertFalse(Migrations.indexExists(db, "idx_should_rollback"))
             assertFalse(Migrations.tableExists(db, Migrations.LEDGER))
@@ -142,7 +143,7 @@ class MigrationTest {
             context.getDatabasePath("insurance.db").path, null, SQLiteDatabase.OPEN_READWRITE
         )
         try {
-            val report = Migrations.migrate(db, 10, 11)
+            val report = Migrations.migrate(db, 10, 12)
             val orphanEmployee = report.issues.firstOrNull {
                 it.code == "orphan_employee_workshop"
             }
@@ -214,7 +215,7 @@ class MigrationTest {
     fun preMigrationBackupIsCompleteAndRestorable() {
         clean()
         createLegacy(10)
-        val result = MigrationBackup.prepareIfNeeded(context, "insurance.db", 11)
+        val result = MigrationBackup.prepareIfNeeded(context, "insurance.db", 12)
         assertNotNull("پشتیبان پیش از مهاجرت ساخته نشد", result)
         val copy = File(result!!.path)
         assertTrue(copy.exists())
@@ -252,10 +253,10 @@ class MigrationTest {
         val store = MainActivity.Store(context)
         val db = store.writableDatabase
         try {
-            assertEquals(11, db.version)
+            assertEquals(12, db.version)
             val status = Migrations.status(db)
             assertNotNull(status)
-            assertEquals(11, status!!.version)
+            assertEquals(12, status!!.version)
             assertEquals(0, status.issues.size)
             assertTrue(Migrations.indexExists(db, "idx_items_employee"))
             assertTrue(Migrations.triggerExists(db, "trg_workshop_delete"))

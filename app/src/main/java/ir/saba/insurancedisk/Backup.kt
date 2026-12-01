@@ -23,6 +23,14 @@ internal object Backup {
         "workshops", "employees", "insurance_lists", "insurance_list_items"
     )
 
+    /** Tables added after format 1. Older backup files simply omit them. */
+    private val optionalTables = listOf(
+        "employers", "wage_rules", "employee_transfers", "submissions",
+        "audit_log", "app_settings"
+    )
+
+    private val allTables = tables + optionalTables
+
     data class Meta(
         val createdAt: Long,
         val dbVersion: Int,
@@ -49,9 +57,15 @@ internal object Backup {
     fun create(db: SQLiteDatabase, dbVersion: Int, now: Long = System.currentTimeMillis()): Snapshot {
         val tablesJson = JSONObject()
         val counts = linkedMapOf<String, Int>()
-        tables.forEach { table ->
+        allTables.forEach { table ->
+            if (!Migrations.tableExists(db, table)) return@forEach
             val rows = JSONArray()
-            db.rawQuery("SELECT * FROM $table ORDER BY id", null).use { cursor ->
+            val order = when (table) {
+                "wage_rules" -> "year"
+                "app_settings" -> "key"
+                else -> "id"
+            }
+            db.rawQuery("SELECT * FROM $table ORDER BY $order", null).use { cursor ->
                 val columns = cursor.columnNames
                 while (cursor.moveToNext()) {
                     val row = JSONObject()
@@ -96,10 +110,26 @@ internal object Backup {
                 ?: throw IllegalArgumentException("جدول «$table» در فایل پشتیبان وجود ندارد.")
             counts[table] = rows.length()
         }
+        optionalTables.forEach { table ->
+            tablesJson.optJSONArray(table)?.let { counts[table] = it.length() }
+        }
 
         val workshopIds = ids(tablesJson, "workshops")
         val employeeIds = ids(tablesJson, "employees")
         val listIds = ids(tablesJson, "insurance_lists")
+        val employerIds = tablesJson.optJSONArray("employers")?.let { ids(tablesJson, "employers") }
+            ?: emptySet()
+        tablesJson.getJSONArray("workshops").let { rows ->
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                val employer = row.optString("employer_id")
+                if (employer.isNotEmpty() && employer.toLongOrNull() !in employerIds) {
+                    throw IllegalArgumentException(
+                        "کارگاه ردیف ${index + 1} به کارفرمایی اشاره می‌کند که در پشتیبان نیست."
+                    )
+                }
+            }
+        }
         tablesJson.getJSONArray("employees").let { rows ->
             for (index in 0 until rows.length()) {
                 val row = rows.getJSONObject(index)
@@ -147,10 +177,12 @@ internal object Backup {
         val tablesJson = root.getJSONObject("tables")
         db.beginTransaction()
         try {
-            tables.asReversed().forEach { table ->
-                db.delete(table, null, null)
+            val presentOptional = optionalTables.filter { tablesJson.has(it) }
+            (presentOptional + tables).asReversed().forEach { table ->
+                if (Migrations.tableExists(db, table)) db.delete(table, null, null)
             }
-            tables.forEach { table ->
+            val ordered = listOf("employers") + tables + (presentOptional - "employers")
+            ordered.filter { tablesJson.has(it) }.forEach { table ->
                 val rows = tablesJson.getJSONArray(table)
                 val types = columnTypes(db, table)
                 for (index in 0 until rows.length()) {

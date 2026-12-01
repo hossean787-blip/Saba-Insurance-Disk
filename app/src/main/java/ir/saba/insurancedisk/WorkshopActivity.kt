@@ -22,6 +22,7 @@ class WorkshopActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var rate: EditText
     private var selectedId: Long? = null
+    private var employerId: Long? = null
     private var editing = false
     private val blue = SuraUi.primary
     private val gold = Color.rgb(234, 174, 52)
@@ -218,6 +219,16 @@ class WorkshopActivity : Activity() {
         name=names.first; employer=names.second
         address=field(root,"آدرس کارگاه")
         rate=field(root,"نرخ حق بیمه (%)",decimal=true,numeric=true)
+        val employerActions=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+        }
+        employerActions.addView(button("انتخاب کارفرما","♟",blue){ pickEmployer() },
+            LinearLayout.LayoutParams(0,dp(48),1f).apply{setMargins(dp(3),0,dp(3),dp(6))})
+        employerActions.addView(button("مدیریت کارفرماها","⚙",blue){
+            startActivity(android.content.Intent(this,EmployerActivity::class.java))
+        },LinearLayout.LayoutParams(0,dp(48),1f).apply{setMargins(dp(3),0,dp(3),dp(6))})
+        root.addView(employerActions)
     }
 
     private fun enable(value:Boolean) {
@@ -228,17 +239,19 @@ class WorkshopActivity : Activity() {
 
     private fun clear(startEditing:Boolean) {
         selectedId=null
+        employerId=null
         listOf(code,contract,name,employer,address,rate).forEach { it.setText("") }
         enable(startEditing)
     }
 
     private fun load(id:Long) {
         store.readableDatabase.rawQuery(
-            "SELECT code,contract_row,name,employer,address,insurance_rate FROM workshops WHERE id=?",
+            "SELECT code,contract_row,name,employer,address,insurance_rate,employer_id FROM workshops WHERE id=?",
             arrayOf(id.toString())
         ).use { cursor ->
             if(cursor.moveToFirst()) {
                 selectedId=id
+                employerId=if(cursor.isNull(6))null else cursor.getLong(6)
                 listOf(code,contract,name,employer,address).forEachIndexed { i, edit ->
                     val value=cursor.getString(i) ?: ""
                     edit.setText(if(i==1 && value=="000") "" else value)
@@ -274,12 +287,45 @@ class WorkshopActivity : Activity() {
         }
         try {
             val database=store.writableDatabase
+            val matchedEmployer=database.rawQuery(
+                "SELECT id FROM employers WHERE name=? LIMIT 1",arrayOf(values[3])
+            ).use { c -> if(c.moveToFirst())c.getLong(0) else null }
+            val linkedEmployer=matchedEmployer ?: database.insertOrThrow(
+                "employers",null,ContentValues().apply {
+                    put("name",values[3]);put("created_at",System.currentTimeMillis())
+                }
+            )
+            data.put("employer_id",linkedEmployer)
             val id=selectedId
-            if(id==null) database.insertOrThrow("workshops",null,data)
-            else database.update("workshops",data,"id=?",arrayOf(id.toString()))
+            val savedId=if(id==null) database.insertOrThrow("workshops",null,data)
+            else {
+                database.update("workshops",data,"id=?",arrayOf(id.toString()))
+                id
+            }
+            AuditLog.write(database,if(id==null)"create" else "update","workshops",savedId,
+                "کارگاه ${values[2]} (${values[0]})")
             toast("اطلاعات کارگاه ذخیره شد")
             render()
         } catch(e:Exception) { toast("خطا در ذخیره اطلاعات") }
+    }
+
+    private fun pickEmployer() {
+        val employers=mutableListOf<Pair<Long,String>>()
+        store.readableDatabase.rawQuery("SELECT id,name FROM employers ORDER BY name",null).use { c ->
+            while(c.moveToNext())employers.add(c.getLong(0) to (c.getString(1) ?: ""))
+        }
+        if(employers.isEmpty()) {
+            toast("هنوز کارفرمایی ثبت نشده است؛ از «مدیریت کارفرماها» اضافه کنید")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("انتخاب کارفرما")
+            .setItems(employers.map{it.second}.toTypedArray()) { _,which ->
+                employerId=employers[which].first
+                employer.setText(employers[which].second)
+            }
+            .setNegativeButton("انصراف",null)
+            .show()
     }
 
     private fun deleteSelected() {
@@ -296,6 +342,8 @@ class WorkshopActivity : Activity() {
             .setMessage("کارگاه انتخاب‌شده حذف شود؟")
             .setPositiveButton("حذف") { _,_->
                 store.writableDatabase.delete("workshops","id=?",arrayOf(id.toString()))
+                AuditLog.write(store.writableDatabase,"delete","workshops",id,
+                    "کارگاه حذف شد")
                 render()
             }.setNegativeButton("انصراف",null).show()
     }

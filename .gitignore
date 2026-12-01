@@ -29,3 +29,7 @@ app/build/
 *.log
 .DS_Store
 Thumbs.db
+
+# Python
+__pycache__/
+*.pyc

@@ -496,6 +496,16 @@ class InsuranceListActivity : Activity() {
         },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         details.addView(action("تهیه فایل دیسکت رسمی (DBF)","⤓"){ exportDisk(id) },
             LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("ثبت بسته ارسال (DBF + Excel + PDF)","▣"){ createSubmission(id) },
+            LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("تطبیق با DBF رسمی شعبه","↔"){
+            startActivity(android.content.Intent(this,DbfReconcileActivity::class.java)
+                .putExtra(DbfReconcileActivity.EXTRA_LIST_ID,id))
+        },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
+        details.addView(action("آرشیو بسته‌های ارسال این لیست","▤"){
+            startActivity(android.content.Intent(this,SubmissionArchiveActivity::class.java)
+                .putExtra(SubmissionArchiveActivity.EXTRA_LIST_ID,id))
+        },LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         details.addView(action("کپی این لیست به ماه بعد","⎘"){ copyToNextMonth(id) },
             LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})
         details.addView(action("ورود اطلاعات از Excel","⇧"){
@@ -677,6 +687,35 @@ class InsuranceListActivity : Activity() {
 
     private var pendingDiskExport:Long?=null
     private var pendingExcelExport:Long?=null
+
+    private fun createSubmission(listId:Long){
+        msg("در حال ساخت بسته ارسال (DBF، Excel و PDF)…")
+        Thread{
+            val outcome=runCatching{SubmissionArchive.create(this,store.writableDatabase,listId)}
+            runOnUiThread{
+                outcome.fold({pack->
+                    showDetails(listId)
+                    AlertDialog.Builder(this).setTitle("بسته ارسال ثبت شد")
+                        .setMessage(
+                            "این بسته تغییرناپذیر است و ویرایش بعدی لیست آن را تغییر نمی‌دهد.\n\n" +
+                            "دوره: ${pack.period}\nفایل‌ها: ${pack.files.size}\n" +
+                            "جمع مشمول: ${amount(pack.totalSubject)} ریال\n" +
+                            "جمع قابل پرداخت: ${amount(pack.totalPayable)} ریال\n\n" +
+                            "SHA-256: ${pack.manifestSha256}"
+                        )
+                        .setPositiveButton("مشاهده آرشیو"){_,_->
+                            startActivity(android.content.Intent(this,SubmissionArchiveActivity::class.java)
+                                .putExtra(SubmissionArchiveActivity.EXTRA_LIST_ID,listId))
+                        }
+                        .setNegativeButton("بستن",null).show()
+                },{error->
+                    AlertDialog.Builder(this).setTitle("ثبت بسته ارسال انجام نشد")
+                        .setMessage(error.message ?: "خطای نامشخص")
+                        .setPositiveButton("بستن",null).show()
+                })
+            }
+        }.start()
+    }
 
     private fun exportDisk(listId:Long){
         if(android.os.Build.VERSION.SDK_INT<29 && checkSelfPermission(
@@ -910,6 +949,8 @@ class InsuranceListActivity : Activity() {
             }finally{db.endTransaction()}
             selectedId=saved
             query="";searchField.setText("")
+            AuditLog.write(db,if(oldId==null)"create" else "update","insurance_lists",
+                saved ?: 0L,"لیست ${workshop.name} دوره $year/${month.toString().padStart(2,'0')}")
             loadSelected()
             refreshRows()
             msg("لیست ماهانه ذخیره شد")
@@ -934,6 +975,7 @@ class InsuranceListActivity : Activity() {
                     try{
                         db.delete("insurance_list_items","list_id=?",arrayOf(id.toString()))
                         db.delete("insurance_lists","id=?",arrayOf(id.toString()))
+                        AuditLog.write(db,"delete","insurance_lists",id,"لیست ماهانه و ریزکارکردهای آن حذف شد")
                         db.setTransactionSuccessful()
                     }finally{db.endTransaction()}
                     cancel()

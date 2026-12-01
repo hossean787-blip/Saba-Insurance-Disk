@@ -33,7 +33,9 @@ class MainActivity : Activity() {
          */
         override fun getWritableDatabase(): SQLiteDatabase {
             prepareMigrationBackup()
-            return super.getWritableDatabase()
+            val database = super.getWritableDatabase()
+            WageRules.load(database)
+            return database
         }
 
         private fun prepareMigrationBackup() {
@@ -129,7 +131,58 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db=Store(this)
+        if (AppLock.needsUnlock(this)) {
+            showLock()
+            return
+        }
+        openHome()
+    }
+
+    /** Cold-start PIN screen; no database is opened before the PIN is accepted. */
+    private fun showLock() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = android.view.Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+            setBackgroundColor(SuraUi.canvas)
+        }
+        content.addView(SuraUi.label(this, "سورا", 30f, SuraUi.primary, true))
+        content.addView(SuraUi.label(this, "برنامه قفل است", 16f, SuraUi.title, true).apply {
+            setPadding(0, 12, 0, 4)
+        })
+        content.addView(SuraUi.label(this, "رمز عددی ۴ تا ۸ رقمی را وارد کنید", 12f, SuraUi.muted).apply {
+            setPadding(0, 0, 0, 18)
+        })
+        val pin = EditText(this).apply {
+            hint = "رمز ورود"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            setSingleLine(true)
+        }
+        content.addView(pin, LinearLayout.LayoutParams(-1, 56))
+        val error = SuraUi.label(this, "", 12f, SuraUi.danger)
+        content.addView(error)
+        content.addView(Button(this).apply {
+            text = "ورود"
+            isAllCaps = false
+            minHeight = 48
+            setOnClickListener {
+                if (AppLock.verify(this@MainActivity, pin.text.toString())) {
+                    openHome()
+                } else {
+                    error.text = "رمز نادرست است"
+                    pin.setText("")
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10 })
+        setContentView(content)
+    }
+
+    private fun openHome() {
+        db = Store(this)
         try {
             db.writableDatabase
         } catch (error: Exception) {
@@ -357,6 +410,10 @@ class MainActivity : Activity() {
             feature("نمایش لیست","مشاهده اطلاعات ثبت‌شده","eye",InsurancePreviewActivity::class.java),
             feature("خروجی PDF","گزارش و اشتراک‌گذاری","report",InsuranceReportActivity::class.java,true),155
         )
+        pair(
+            feature("گزارش سالانه","مقایسه ماه‌ها و کارگاه‌ها","report",AnnualReportActivity::class.java),
+            feature("عملیات گروهی","کپی، کنترل و خروجی همه کارگاه‌ها","list",BulkActivity::class.java),155
+        )
         content.addView(SuraUi.section(this,"آخرین فعالیت"))
         val latest=try{
             db.readableDatabase.rawQuery(
@@ -391,6 +448,63 @@ class MainActivity : Activity() {
         activity.addView(info,LinearLayout.LayoutParams(0,-2,1f))
         activity.addView(SuraUi.glyph(this,"list",SuraUi.primary,24))
         content.addView(activity)
+
+        // A single operational snapshot for the current Jalali month. It deliberately
+        // avoids inventing a statutory deadline; it shows missing/incomplete work.
+        val monthSnapshot = runCatching {
+            val today = JalaliDate.today()
+            val jy = today.year
+            val jm = today.month
+            fun count(sql: String): Long = db.readableDatabase.rawQuery(
+                sql, arrayOf(jy.toString(), jm.toString())
+            ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+            val missing = count(
+                """SELECT COUNT(*) FROM workshops w WHERE NOT EXISTS (
+                       SELECT 1 FROM insurance_lists l
+                       WHERE l.workshop_id=w.id AND l.year=? AND l.month=?) """
+            )
+            val incomplete = count(
+                """SELECT COUNT(*) FROM insurance_list_items i
+                   JOIN insurance_lists l ON l.id=i.list_id
+                   WHERE l.year=? AND l.month=? AND i.work_detail_completed=0"""
+            )
+            val unchecked = count(
+                "SELECT COUNT(*) FROM insurance_lists WHERE year=? AND month=? AND checked_at=0"
+            )
+            val submitted = count(
+                "SELECT COUNT(*) FROM insurance_lists WHERE year=? AND month=? AND submitted_at>0"
+            )
+            Triple("$jy/${jm.toString().padStart(2, '0')}", missing to incomplete, unchecked to submitted)
+        }.getOrNull()
+        if (monthSnapshot != null) {
+            val (period, first, second) = monthSnapshot
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                background = SuraUi.surface(this@MainActivity, SuraUi.pastel, 14, Color.TRANSPARENT)
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                isClickable = true
+                SuraUi.touch(this@MainActivity, this, 14)
+                setOnClickListener {
+                    startActivity(android.content.Intent(
+                        this@MainActivity, InsuranceListActivity::class.java
+                    ))
+                }
+            }
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(SuraUi.label(this, "وضعیت ماه جاری $period", 13.5f,
+                SuraUi.title, true))
+            texts.addView(SuraUi.label(this,
+                "${first.first} کارگاه بدون لیست • ${first.second} ریزکارکرد ناقص\n" +
+                    "${second.first} لیست کنترل‌نشده • ${second.second} بسته ارسال‌شده",
+                11.5f, SuraUi.muted).apply { setPadding(0, dp(5), 0, 0) })
+            box.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            box.addView(SuraUi.glyph(this, "list", SuraUi.primary, 22))
+            content.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(14)
+            })
+        }
         val settingsCard=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL
             layoutDirection=View.LAYOUT_DIRECTION_RTL

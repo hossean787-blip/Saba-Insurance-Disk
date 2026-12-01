@@ -434,6 +434,15 @@ class ListCheckActivity : Activity() {
             RESULT_OK,
             Intent().putExtra(EXTRA_EXPORT_LIST_ID, listId)
         )
+        runCatching {
+            val db = store.writableDatabase
+            db.update(
+                "insurance_lists",
+                android.content.ContentValues().apply { put("checked_at", System.currentTimeMillis()) },
+                "id=?", arrayOf(listId.toString())
+            )
+            AuditLog.write(db, "check", "insurance_lists", listId, "کنترل نهایی بدون خطای بازدارنده تأیید شد")
+        }
         finish()
         toast("لیست تأیید شد؛ ساخت فایل دیسکت آغاز می‌شود")
     }

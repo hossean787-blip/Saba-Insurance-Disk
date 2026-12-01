@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.EditText
+import android.text.InputType
 import java.io.ByteArrayOutputStream
 
 /**
@@ -135,6 +137,10 @@ class BackupActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
         )
 
+        body.addView(securitySection())
+        body.addView(autoBackupSection())
+        body.addView(toolsSection())
+
         body.addView(
             label("ساخت نسخهٔ پشتیبان", 16f, blue).apply {
                 setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, dp(8))
@@ -179,6 +185,173 @@ class BackupActivity : Activity() {
                 11.5f, SuraUi.muted
             ).apply { setPadding(dp(4), dp(9), dp(4), dp(4)) }
         )
+    }
+
+    private fun securitySection(): View {
+        val enabled = AppLock.isEnabled(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(Color.WHITE, 13, border)
+            setPadding(dp(12), dp(12), dp(12), dp(9))
+        }
+        box.addView(label("قفل برنامه", 16f, blue).apply { setTypeface(null, Typeface.BOLD) })
+        box.addView(label(
+            if (enabled) "قفل فعال است و در شروع بعدی برنامه رمز خواسته می‌شود."
+            else "قفل غیرفعال است. برای حفاظت از کد ملی و شماره حساب، یک رمز محلی تعیین کنید.",
+            12f, muted
+        ).apply { setPadding(0, dp(5), 0, dp(8)) })
+        if (!enabled) {
+            box.addView(action("فعال‌سازی قفل با رمز عددی", "⌂") { changePin(enabled = false) },
+                LinearLayout.LayoutParams(-1, dp(48)))
+        } else {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            row.addView(action("تغییر رمز", "✎") { changePin(enabled = true) },
+                LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            row.addView(action("غیرفعال‌سازی", "×") { disableLock() },
+                LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            box.addView(row)
+        }
+        return box
+    }
+
+    private fun autoBackupSection(): View {
+        val enabled = ScheduledBackup.isEnabled(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(Color.WHITE, 13, border)
+            setPadding(dp(12), dp(12), dp(12), dp(9))
+        }
+        box.addView(label("پشتیبان خودکار روزانه", 16f, blue).apply { setTypeface(null, Typeface.BOLD) })
+        box.addView(label(
+            if (enabled)
+                "فعال است؛ نسخه رمزنگاری‌شده در حافظه خصوصی برنامه نگهداری می‌شود (۱۴ نسخه آخر).\n" +
+                    "آخرین: ${ScheduledBackup.lastPath(this) ?: "هنوز اجرا نشده"}" +
+                    (ScheduledBackup.lastError(this)?.let { "\nآخرین خطا: $it" } ?: "")
+            else "غیرفعال است. پشتیبان خودکار با کلید Android Keystore رمز می‌شود.",
+            12f, if (ScheduledBackup.lastError(this) != null) danger else muted
+        ).apply { setPadding(0, dp(5), 0, dp(8)) })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        row.addView(action(if (enabled) "غیرفعال‌سازی" else "فعال‌سازی", if (enabled) "×" else "✓") {
+            ScheduledBackup.setEnabled(this, !enabled)
+            if (!enabled) {
+                toast("پشتیبان خودکار فعال شد؛ اولین نسخه تا ۱۰ دقیقه دیگر ساخته می‌شود")
+            } else {
+                toast("پشتیبان خودکار غیرفعال شد")
+            }
+            refresh()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        if (enabled) {
+            row.addView(action("اجرای فوری", "⤓") {
+                toast("در حال ساخت پشتیبان خودکار…")
+                Thread {
+                    val result = runCatching { ScheduledBackup.runNow(this) }
+                    runOnUiThread {
+                        result.fold({ refresh(); toast("پشتیبان ساخته شد: ${it.absolutePath}") },
+                            { toast("پشتیبان خودکار انجام نشد: ${it.message}") })
+                    }
+                }.start()
+            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        box.addView(row)
+        return box
+    }
+
+    private fun toolsSection(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(label("ابزارهای داده و گزارش", 16f, blue).apply {
+            setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, dp(8))
+        })
+        fun link(text: String, symbol: String, target: Class<out Activity>) =
+            action(text, symbol) { startActivity(Intent(this, target)) }
+        listOf(
+            listOf(
+                link("قواعد سالانه", "⚙", RulesActivity::class.java),
+                link("لاگ حسابرسی", "☷", AuditActivity::class.java)
+            ),
+            listOf(
+                link("آرشیو ارسال‌ها", "▣", SubmissionArchiveActivity::class.java),
+                link("کارفرماها", "♟", EmployerActivity::class.java)
+            ),
+            listOf(
+                link("گزارش سالانه", "▤", AnnualReportActivity::class.java),
+                link("عملیات گروهی", "⎘", BulkActivity::class.java)
+            )
+        ).forEach { rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            rowItems.forEach { item ->
+                row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                })
+            }
+            box.addView(row)
+        }
+        return box
+    }
+
+    private fun changePin(enabled: Boolean) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        fun pinInput(hint: String) = EditText(this).apply {
+            this.hint = hint
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            textSize = 16f
+            setSingleLine(true)
+        }
+        val current = if (enabled) pinInput("رمز فعلی") else null
+        val first = pinInput("رمز جدید ۴ تا ۸ رقم")
+        val second = pinInput("تکرار رمز جدید")
+        current?.let { box.addView(it) }
+        box.addView(first); box.addView(second)
+        AlertDialog.Builder(this)
+            .setTitle(if (enabled) "تغییر رمز برنامه" else "فعال‌سازی قفل برنامه")
+            .setView(box)
+            .setPositiveButton("ذخیره") { _, _ ->
+                if (enabled && !AppLock.verify(this, current?.text.toString())) {
+                    toast("رمز فعلی نادرست است")
+                    return@setPositiveButton
+                }
+                if (first.text.toString() != second.text.toString()) {
+                    toast("تکرار رمز یکسان نیست")
+                    return@setPositiveButton
+                }
+                runCatching { AppLock.setPin(this, first.text.toString()) }
+                    .onSuccess { refresh(); toast("قفل برنامه فعال شد") }
+                    .onFailure { toast(it.message ?: "تعیین رمز انجام نشد") }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun disableLock() {
+        val input = EditText(this).apply {
+            hint = "رمز فعلی"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("غیرفعال‌سازی قفل")
+            .setMessage("برای غیرفعال‌سازی، رمز فعلی را وارد کنید.")
+            .setView(input)
+            .setPositiveButton("غیرفعال") { _, _ ->
+                if (AppLock.disable(this, input.text.toString())) {
+                    refresh()
+                    toast("قفل برنامه غیرفعال شد")
+                } else toast("رمز نادرست است")
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun migrationStatusCard(): View {
@@ -317,7 +490,9 @@ class BackupActivity : Activity() {
         toast("در حال بررسی فایل پشتیبان…")
         Thread {
             val outcome = runCatching {
-                val bytes = readBytes(uri)
+                val bytes = readBytes(uri).let {
+                    if (BackupCrypto.isEncrypted(it)) BackupCrypto.decrypt(it) else it
+                }
                 val meta = Backup.validate(bytes)
                 bytes to meta
             }
@@ -373,7 +548,13 @@ class BackupActivity : Activity() {
         toast("در حال بازیابی اطلاعات…")
         Thread {
             val outcome = runCatching {
-                Backup.restore(store.writableDatabase, bytes, MainActivity.Store.VERSION)
+                val report = Backup.restore(store.writableDatabase, bytes, MainActivity.Store.VERSION)
+                WageRules.load(store.writableDatabase)
+                AuditLog.write(
+                    store.writableDatabase, "restore", "backup", 0L,
+                    "بازیابی کامل از فایل پشتیبان انجام شد"
+                )
+                report
             }
             runOnUiThread {
                 busy = false

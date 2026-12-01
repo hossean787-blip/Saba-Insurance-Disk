@@ -22,7 +22,7 @@ import org.json.JSONObject
  * opened for writing.
  */
 internal object Migrations {
-    const val SCHEMA_VERSION = 11
+    const val SCHEMA_VERSION = 12
     const val FIRST_VERSION = 1
 
     const val LEDGER = "schema_migrations"
@@ -187,6 +187,7 @@ internal object Migrations {
         normalizeEmptyValues(db)
         createIndexes(db)
         createIntegrityTriggers(db)
+        createV12(db, now)
         val current = counts(db)
         val issues = detectIssues(db)
         record(
@@ -243,14 +244,126 @@ internal object Migrations {
 
     private fun defaultSteps(): List<Step> = listOf(
         Step(
-            SCHEMA_VERSION,
+            11,
             "ایندکس‌ها، قیدهای یکپارچگی و عادی‌سازی مقادیر خالی"
         ) { db ->
             normalizeEmptyValues(db)
             createIndexes(db)
             createIntegrityTriggers(db)
+        },
+        Step(
+            12,
+            "کارفرما، قواعد سالانه، لاگ حسابرسی، آرشیو ارسال و انتقال کارمند"
+        ) { db ->
+            createV12(db)
         }
     )
+
+    /**
+     * Version 12 is additive: no existing table is rebuilt and no row is deleted.
+     * It adds the employer entity, yearly wage rules, audit trail, immutable
+     * submission archive metadata and employee transfer history. Existing workshop
+     * employer text is preserved and linked to an employer row with the same name.
+     */
+    internal fun createV12(db: SQLiteDatabase, now: Long = System.currentTimeMillis()) {
+        if (!columnExists(db, "workshops", "employer_id")) {
+            db.execSQL("ALTER TABLE workshops ADD COLUMN employer_id INTEGER")
+        }
+        if (!columnExists(db, "insurance_lists", "checked_at")) {
+            db.execSQL("ALTER TABLE insurance_lists ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0")
+        }
+        if (!columnExists(db, "insurance_lists", "submitted_at")) {
+            db.execSQL("ALTER TABLE insurance_lists ADD COLUMN submitted_at INTEGER NOT NULL DEFAULT 0")
+        }
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS employers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                national_id TEXT NOT NULL DEFAULT '',
+                phone TEXT NOT NULL DEFAULT '',
+                address TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_employers_name ON employers(name)")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS wage_rules (
+                year INTEGER PRIMARY KEY,
+                minimum_daily_wage INTEGER NOT NULL,
+                seniority_daily INTEGER NOT NULL DEFAULT 0,
+                marital_allowance INTEGER NOT NULL DEFAULT 0,
+                note TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                entity TEXT NOT NULL,
+                entity_id INTEGER NOT NULL DEFAULT 0,
+                detail TEXT NOT NULL DEFAULT '',
+                actor TEXT NOT NULL DEFAULT 'user'
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_id INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                directory TEXT NOT NULL,
+                manifest_sha256 TEXT NOT NULL,
+                total_subject INTEGER NOT NULL DEFAULT 0,
+                total_insured INTEGER NOT NULL DEFAULT 0,
+                total_employer INTEGER NOT NULL DEFAULT 0,
+                total_payable INTEGER NOT NULL DEFAULT 0,
+                files TEXT NOT NULL DEFAULT ''
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_submissions_list ON submissions(list_id)")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS employee_transfers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                employee_id INTEGER NOT NULL,
+                from_workshop_id INTEGER,
+                to_workshop_id INTEGER NOT NULL,
+                effective_date TEXT NOT NULL DEFAULT '',
+                reason TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_transfers_employee ON employee_transfers(employee_id)")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL DEFAULT ''
+            )"""
+        )
+        db.execSQL(
+            """INSERT OR IGNORE INTO employers(name,created_at)
+               SELECT DISTINCT TRIM(employer),? FROM workshops WHERE TRIM(employer)<>''""",
+            arrayOf(now)
+        )
+        db.execSQL(
+            """UPDATE workshops SET employer_id=(
+                   SELECT id FROM employers WHERE name=TRIM(workshops.employer) LIMIT 1
+               ) WHERE employer_id IS NULL AND TRIM(employer)<>''"""
+        )
+        db.execSQL(
+            """INSERT OR IGNORE INTO wage_rules
+                   (year,minimum_daily_wage,seniority_daily,marital_allowance,note,updated_at)
+               VALUES (1404,3463656,0,0,'قاعده پیش‌فرض ۱۴۰۴',?)""",
+            arrayOf(now)
+        )
+        db.execSQL(
+            """INSERT OR IGNORE INTO wage_rules
+                   (year,minimum_daily_wage,seniority_daily,marital_allowance,note,updated_at)
+               VALUES (1405,5541850,166667,5000000,'قاعده پیش‌فرض ۱۴۰۵',?)""",
+            arrayOf(now)
+        )
+    }
 
     private fun createLedger(db: SQLiteDatabase) {
         db.execSQL(
@@ -333,6 +446,16 @@ internal object Migrations {
                     throw MigrationException("ستون «$column» در جدول «$table» وجود ندارد.")
                 }
             }
+        }
+        listOf("employers", "wage_rules", "audit_log", "submissions", "employee_transfers", "app_settings").forEach {
+            if (!tableExists(db, it)) {
+                throw MigrationException("جدول «$it» پس از مهاجرت ساخته نشده است.")
+            }
+        }
+        if (!columnExists(db, "workshops", "employer_id") ||
+            !columnExists(db, "insurance_lists", "checked_at")
+        ) {
+            throw MigrationException("ستون‌های نسخهٔ ۱۲ پس از مهاجرت ساخته نشده‌اند.")
         }
         INDEXES.forEach { index ->
             if (!indexExists(db, index)) {

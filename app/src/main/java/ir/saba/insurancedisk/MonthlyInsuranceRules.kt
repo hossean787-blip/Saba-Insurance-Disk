@@ -35,11 +35,7 @@ internal data class MonthlyInsuranceTotals(
     val warnings:List<String>
 )
 internal object MonthlyInsuranceRules {
-    fun minimumDailyWage(year:Int):Long?=when(year) {
-        1404 -> 3_463_656L
-        1405 -> 5_541_850L
-        else -> null
-    }
+    fun minimumDailyWage(year:Int):Long?=WageRules.minimum(year)
     fun rateBps(raw:String):Int? {
         val normalized=EmployeeRules.normalizeDigits(raw.trim()).replace('٫','.')
         if(!normalized.matches(Regex("[0-9]{1,3}(\\.[0-9]{1,2})?")))return null

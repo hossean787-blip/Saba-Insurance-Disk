@@ -78,7 +78,7 @@ class EmploymentTest {
         })
     }
 
-    @Test fun schemaVersionElevenHasEmploymentColumns() {
+    @Test fun schemaVersionTwelveHasEmploymentColumns() {
         val columns = mutableSetOf<String>()
         db.rawQuery("PRAGMA table_info(employees)", null).use { c ->
             val name = c.getColumnIndex("name")
@@ -87,7 +87,7 @@ class EmploymentTest {
         assertTrue(columns.containsAll(
             listOf("hire_date", "end_date", "bank_account", "active")
         ))
-        assertEquals(11, MainActivity.Store.VERSION)
+        assertEquals(12, MainActivity.Store.VERSION)
     }
 
     @Test fun copyLeavesInactiveEmployeesOutAndKeepsTheirHistory() {

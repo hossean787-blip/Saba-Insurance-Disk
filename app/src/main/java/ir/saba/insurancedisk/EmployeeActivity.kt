@@ -197,6 +197,8 @@ class EmployeeActivity : Activity() {
         root.addView(label(
             "تاریخ‌ها به شکل ۱۳۷۰/۰۱/۰۱ ثبت می‌شوند. کارمند غیرفعال از لیست‌های ماه بعد و لیست جدید کنار گذاشته می‌شود و سوابق قبلی او حفظ می‌ماند.",
             11.5f,muted).apply{setPadding(dp(4),0,dp(4),dp(12))})
+        root.addView(action("انتقال کارمند انتخاب‌شده به کارگاه دیگر","⇄"){ transferSelected() },
+            LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(2);bottomMargin=dp(8)})
     }
     private fun enable(value:Boolean) {
         editing=value
@@ -265,7 +267,7 @@ class EmployeeActivity : Activity() {
                WHERE i.employee_id=? AND l.workshop_id<>? LIMIT 1""",
             arrayOf(id.toString(),workshopId.toString())
         ).use { it.moveToFirst() }) {
-            toast("این فرد در لیست کارگاه دیگری سابقه دارد؛ انتقال مستقیم برای حفظ سوابق مجاز نیست")
+            toast("این فرد در لیست کارگاه دیگری سابقه دارد؛ برای حفظ سوابق از دکمه «انتقال» استفاده کنید")
             return
         }
         val data=ContentValues().apply {
@@ -285,8 +287,88 @@ class EmployeeActivity : Activity() {
                     db.setTransactionSuccessful()
                 } finally { db.endTransaction() }
             } else db.update("employees",data,"id=?",arrayOf(id.toString()))
+            AuditLog.write(db,if(id==null)"create" else "update","employees",id ?: 0L,
+                "پرونده ${values["first_name"]} ${values["last_name"]} (${insuranceNo})")
             toast("اطلاعات پرسنلی ذخیره شد");render()
         } catch(ex:Exception){toast("خطا در ذخیره اطلاعات")}
+    }
+
+    private fun transferSelected() {
+        val id=selectedId ?: run {toast("ابتدا کارمند را از فهرست انتخاب کنید");return}
+        var fromWorkshopId:Long?=null
+        var employeeName=""
+        store.readableDatabase.rawQuery(
+            "SELECT workshop_id,first_name,last_name FROM employees WHERE id=?",arrayOf(id.toString())
+        ).use { c ->
+            if(c.moveToFirst()) {
+                fromWorkshopId=if(c.isNull(0))null else c.getLong(0)
+                employeeName="${c.getString(1)} ${c.getString(2)}".trim()
+            }
+        }
+        if(workshops.size<2){toast("برای انتقال، حداقل دو کارگاه لازم است");return}
+        val box=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18),dp(8),dp(18),dp(4))
+        }
+        val picker=Spinner(this).apply {
+            adapter=ArrayAdapter(this@EmployeeActivity,
+                android.R.layout.simple_spinner_dropdown_item,workshops.map{it.second})
+        }
+        val currentIndex=workshops.indexOfFirst{it.first==fromWorkshopId}
+        if(currentIndex>=0)picker.setSelection(currentIndex)
+        val date=EditText(this).apply {
+            hint="تاریخ مؤثر انتقال (اختیاری، مثلاً ۱۴۰۵/۰۱/۰۱)"
+            textSize=13f;setSingleLine(true)
+        }
+        val reason=EditText(this).apply {
+            hint="علت/شماره مستند انتقال"
+            textSize=13f;setSingleLine(true)
+        }
+        box.addView(label("کارگاه مقصد",12f,muted));box.addView(picker)
+        box.addView(date);box.addView(reason)
+        AlertDialog.Builder(this)
+            .setTitle("انتقال $employeeName")
+            .setMessage("سوابق لیست‌های قبلی تغییر نمی‌کند؛ فقط کارگاه جاری فرد و تاریخچهٔ انتقال ثبت می‌شود.")
+            .setView(box)
+            .setPositiveButton("انتقال"){_,_->
+                val target=workshops.getOrNull(picker.selectedItemPosition)
+                if(target==null){toast("کارگاه مقصد را انتخاب کنید");return@setPositiveButton}
+                if(target.first==fromWorkshopId){toast("کارگاه مقصد با کارگاه فعلی یکسان است");return@setPositiveButton}
+                val effective=EmployeeRules.normalizeDigits(date.text.toString().trim())
+                if(effective.isNotEmpty() && !EmployeeRules.validSolarDate(effective)){
+                    toast("تاریخ انتقال معتبر نیست");return@setPositiveButton
+                }
+                val db=store.writableDatabase
+                val duplicate=db.rawQuery(
+                    "SELECT 1 FROM employees WHERE workshop_id=? AND id<>? AND (national_id=(SELECT national_id FROM employees WHERE id=?) OR insurance_no=(SELECT insurance_no FROM employees WHERE id=?)) LIMIT 1",
+                    arrayOf(target.first.toString(),id.toString(),id.toString(),id.toString())
+                ).use { it.moveToFirst() }
+                if(duplicate){toast("در کارگاه مقصد، کد ملی یا شماره بیمهٔ تکراری وجود دارد");return@setPositiveButton}
+                try {
+                    db.beginTransaction()
+                    try {
+                        db.insertOrThrow("employee_transfers",null,ContentValues().apply {
+                            put("employee_id",id)
+                            put("from_workshop_id",fromWorkshopId)
+                            put("to_workshop_id",target.first)
+                            put("effective_date",effective)
+                            put("reason",reason.text.toString().trim())
+                            put("created_at",System.currentTimeMillis())
+                        })
+                        db.update("employees",ContentValues().apply {
+                            put("workshop_id",target.first)
+                        },"id=?",arrayOf(id.toString()))
+                        AuditLog.write(db,"transfer","employees",id,
+                            "$employeeName از کارگاه ${fromWorkshopId ?: "—"} به ${target.first} منتقل شد")
+                        db.setTransactionSuccessful()
+                    } finally {db.endTransaction()}
+                    toast("انتقال ثبت شد؛ سوابق قبلی حفظ شده است")
+                    render()
+                } catch(ex:Exception){toast("انتقال انجام نشد: ${ex.message}")}
+            }
+            .setNegativeButton("انصراف",null)
+            .show()
     }
     private fun deleteSelected() {
         val id=selectedId ?: run {toast("ابتدا کارمند را انتخاب کنید");return}
@@ -305,7 +387,11 @@ class EmployeeActivity : Activity() {
                     "SELECT 1 FROM insurance_list_items WHERE employee_id=? LIMIT 1",arrayOf(id.toString())
                 ).use { it.moveToFirst() }
                 if(used)toast("کارمند دارای سوابق بیمه است و قابل حذف نیست")
-                else {store.writableDatabase.delete("employees","id=?",arrayOf(id.toString()));render()}
+                else {
+                    store.writableDatabase.delete("employees","id=?",arrayOf(id.toString()))
+                    AuditLog.write(store.writableDatabase,"delete","employees",id,"کارمند حذف شد")
+                    render()
+                }
             }.setNegativeButton("انصراف",null).show()
     }
     private fun toast(message:String)=Toast.makeText(this,message,Toast.LENGTH_LONG).show()

@@ -497,6 +497,9 @@ class WorkDetailActivity : Activity() {
                 db.setTransactionSuccessful()
             }finally{db.endTransaction()}
             val rowId=savedId
+            AuditLog.write(db,if(id==null)"create" else "update","insurance_list_items",
+                rowId ?: 0L,
+                "${employee.name}: ${computed.days} روز، مزد ${computed.dailyWage} ریال، جمع مشمول ${computed.subjectTotal} ریال")
             resetForm()
             if(rowId!=null)loadItemById(rowId)
             refreshRows()

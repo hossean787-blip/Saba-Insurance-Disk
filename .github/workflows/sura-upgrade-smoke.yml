@@ -1,0 +1,101 @@
+name: SURA in-place upgrade smoke (old APK -> new APK)
+
+# Builds the previous release from its commit and the current source, signs both
+# with the same debug key, then upgrades a real installed database on an emulator.
+on:
+  workflow_dispatch:
+    inputs:
+      legacy_ref:
+        description: Commit/tag of the old build to upgrade from
+        required: true
+        default: df334b82cc70ce4cd14fb0c81a1bb1d7f9882200
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sura-upgrade-smoke.yml'
+      - '.github/scripts/sura-upgrade-smoke.sh'
+      - 'app/src/main/java/ir/saba/insurancedisk/Migrations.kt'
+      - 'app/src/main/java/ir/saba/insurancedisk/MainActivity.kt'
+      - 'app/src/main/java/ir/saba/insurancedisk/Backup.kt'
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+      LEGACY_REF: ${{ inputs.legacy_ref || 'df334b82cc70ce4cd14fb0c81a1bb1d7f9882200' }}
+      PACKAGE: ir.saba.insurancedisk
+    steps:
+      - name: Checkout current source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check out legacy source
+        run: |
+          set -euo pipefail
+          git cat-file -e "$LEGACY_REF^{commit}"
+          git worktree add "$RUNNER_TEMP/legacy-sura" "$LEGACY_REF"
+          grep -n 'SCHEMA_VERSION' "$RUNNER_TEMP/legacy-sura/app/src/main/java/ir/saba/insurancedisk/Migrations.kt"
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android command-line tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl --fail --location --retry 3 --output /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q /tmp/cmdline-tools.zip -d /tmp
+          mv /tmp/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      # Both builds share ~/.android/debug.keystore, so the update is accepted.
+      - name: Build legacy debug APK
+        run: gradle --no-daemon -p "$RUNNER_TEMP/legacy-sura" :app:assembleDebug
+      - name: Build current debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify both APKs use the same signing certificate
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          LEGACY="$RUNNER_TEMP/legacy-sura/app/build/outputs/apk/debug/app-debug.apk"
+          CURRENT="app/build/outputs/apk/debug/app-debug.apk"
+          "$APKSIGNER" verify --print-certs "$LEGACY" | grep 'certificate SHA-256 digest' | sort > "$RUNNER_TEMP/legacy-cert.txt"
+          "$APKSIGNER" verify --print-certs "$CURRENT" | grep 'certificate SHA-256 digest' | sort > "$RUNNER_TEMP/current-cert.txt"
+          diff -u "$RUNNER_TEMP/legacy-cert.txt" "$RUNNER_TEMP/current-cert.txt"
+          cp "$LEGACY" "$RUNNER_TEMP/legacy.apk"
+          cp "$CURRENT" "$RUNNER_TEMP/current.apk"
+      - name: Run emulator and perform the real upgrade
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072
+          script: |
+            LEGACY_APK="$RUNNER_TEMP/legacy.apk" \
+            NEW_APK="$RUNNER_TEMP/current.apk" \
+            bash .github/scripts/sura-upgrade-smoke.sh
+      - name: Upload upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SURA-upgrade-${{ github.run_number }}
+          path: ui-artifacts/upgrade/
+          if-no-files-found: warn
