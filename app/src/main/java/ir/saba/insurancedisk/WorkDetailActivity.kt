@@ -342,12 +342,20 @@ class WorkDetailActivity : Activity() {
         val watcher=object:TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
-            override fun afterTextChanged(s:Editable?){
-                updateMonthlyAllowances()
-                updatePreview()
-            }
+            override fun afterTextChanged(s:Editable?){updatePreview()}
         }
         daysField.addTextChangedListener(watcher)
+        daysField.addTextChangedListener(object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
+            override fun afterTextChanged(s:Editable?){updateMonthlyAllowances()}
+        })
+        benefitField.setOnFocusChangeListener { _,hasFocus ->
+            if(!hasFocus) updateMonthlyAllowances()
+        }
+        maritalField.setOnFocusChangeListener { _,hasFocus ->
+            if(!hasFocus) updateMonthlyAllowances()
+        }
         wageField.addTextChangedListener(watcher)
         benefitField.addTextChangedListener(watcher)
         seniorityField.addTextChangedListener(watcher)
