@@ -27,7 +27,10 @@ class WorkDetailActivity : Activity() {
         val maritalAllowance:Long=0L,
         val nonSubjectBenefits:Long=0L,
         val completed:Boolean=false,
-        val hardshipEligible:Boolean=false
+        val hardshipEligible:Boolean=false,
+        val subjectNonrecurringBenefits:Long=0L,
+        val workStartDate:String="",
+        val workLeaveDate:String=""
     )
 
     private val store by lazy { MainActivity.Store(this) }
@@ -48,6 +51,10 @@ class WorkDetailActivity : Activity() {
     private lateinit var seniorityField:EditText
     private lateinit var maritalField:EditText
     private lateinit var nonSubjectField:EditText
+    private lateinit var subjectNonrecurringField:EditText
+    private lateinit var startDateField:EditText
+    private lateinit var leaveDateField:EditText
+    private lateinit var jobInfo:TextView
     private lateinit var hardshipField:CheckBox
     private lateinit var preview:TextView
     private lateinit var formStatus:TextView
@@ -168,7 +175,8 @@ class WorkDetailActivity : Activity() {
         toolbar(
             Triple("جدید","＋",{newItem()}),
             Triple("ویرایش","✎",{editItem()}),
-            Triple("حذف","×",{deleteItem()})
+            Triple("حذف","×",{deleteItem()}),
+            Triple("یافتن کارمند","⌕",{findEmployee()})
         )
         toolbar(
             Triple("ثبت","✓",{saveItem()}),
@@ -259,6 +267,12 @@ class WorkDetailActivity : Activity() {
         seniorityField=numberInput("مبلغ روزانه به ریال")
         maritalField=numberInput("مبلغ ماهانه به ریال")
         nonSubjectField=numberInput("مبلغ غیرمشمول به ریال")
+        subjectNonrecurringField=numberInput("مبلغ مشمول غیرمستمر به ریال")
+        startDateField=numberInput("مثلاً ۱۴۰۵/۰۱/۰۱")
+        leaveDateField=numberInput("در صورت ترک کار")
+        jobInfo=label("عنوان شغل: —  |  کد شغل: —",13f,blue).apply {
+            background=shape(pale,10);setPadding(dp(10),dp(11),dp(10),dp(11))
+        }
         val formRow=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
             layoutDirection=View.LAYOUT_DIRECTION_RTL
@@ -287,8 +301,16 @@ class WorkDetailActivity : Activity() {
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
         editor.addView(frame("حق تأهل ماهانه (ریال)",maritalField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
+        editor.addView(frame("مزایای ماهانه مشمول غیرمستمر (ریال)",subjectNonrecurringField),
+            LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(9)})
         editor.addView(frame("مزایای غیرمشمول (ریال)",nonSubjectField),
             LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        editor.addView(title("اطلاعات تکمیلی کارمند"))
+        editor.addView(frame("تاریخ شروع به کار",startDateField),
+            LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        editor.addView(frame("تاریخ ترک کار (در صورت وجود)",leaveDateField),
+            LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        editor.addView(jobInfo,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         hardshipField=CheckBox(this).apply {
             text="این کارمند در این ماه مشمول مشاغل سخت و زیان‌آور است (با تأیید مرجع قانونی)"
             textSize=12.5f;setTextColor(ink)
@@ -328,7 +350,16 @@ class WorkDetailActivity : Activity() {
         seniorityField.addTextChangedListener(watcher)
         maritalField.addTextChangedListener(watcher)
         nonSubjectField.addTextChangedListener(watcher)
+        subjectNonrecurringField.addTextChangedListener(watcher)
 
+        employeePicker.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+                val employee=WorkDetailRules.fromPlaceholder(employees,position) ?: return
+                selectedEmployeeId=employee.id
+                showJobInfo(employee.id)
+            }
+        }
         listPicker.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
             override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
@@ -337,6 +368,52 @@ class WorkDetailActivity : Activity() {
         }
         changeList()
     }
+    private fun insuredRate(listId:Long):Int = store.readableDatabase.rawQuery(
+        "SELECT insured_rate_bps FROM insurance_lists WHERE id=?",arrayOf(listId.toString())
+    ).use{ if(it.moveToFirst())it.getInt(0) else 700 }
+
+    private fun showJobInfo(employeeId:Long){
+        if(!::jobInfo.isInitialized)return
+        store.readableDatabase.rawQuery(
+            "SELECT COALESCE(job_title,''),COALESCE(job_code,'') FROM employees WHERE id=?",
+            arrayOf(employeeId.toString())
+        ).use{c->
+            if(c.moveToFirst())
+                jobInfo.text="عنوان شغل: ${c.getString(0)}  |  کد شغل: ${c.getString(1)}"
+        }
+    }
+
+    /** Searches only employees of the selected workshop, so the workshop link is kept. */
+    private fun findEmployee(){
+        if(employees.isEmpty()){toast("برای این کارگاه کارمندی ثبت نشده است");return}
+        val options=arrayOf("جست‌وجو با شماره بیمه","جست‌وجو با نام خانوادگی")
+        AlertDialog.Builder(this).setTitle("پیدا کردن کارمند همین کارگاه").setItems(options){_,which->
+            val input=EditText(this).apply{
+                hint=if(which==0)"شماره بیمه" else "نام خانوادگی"
+                inputType=if(which==0)InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+                setSingleLine(true)
+            }
+            AlertDialog.Builder(this).setTitle(options[which]).setView(input)
+                .setPositiveButton("جست‌وجو"){_,_->
+                    val key=EmployeeRules.normalizeDigits(input.text.toString().trim())
+                    if(key.isBlank()){toast("عبارت جست‌وجو را وارد کنید");return@setPositiveButton}
+                    val matches=employees.filter{e->
+                        if(which==0)EmployeeRules.normalizeDigits(e.insurance).contains(key)
+                        else e.name.contains(key,ignoreCase=true)
+                    }
+                    if(matches.isEmpty()){toast("کارمندی با این مشخصات پیدا نشد");return@setPositiveButton}
+                    AlertDialog.Builder(this).setTitle("انتخاب کارمند")
+                        .setItems(matches.map{"${it.name}  •  ${it.insurance}"}.toTypedArray()){_,index->
+                            val employee=matches[index]
+                            employeePicker.setSelection(employees.indexOfFirst{it.id==employee.id}+1)
+                            selectedEmployeeId=employee.id
+                            showJobInfo(employee.id)
+                            formStatus.text="کارمند انتخاب شد؛ اطلاعات کارکرد را وارد کنید."
+                        }.setNegativeButton("انصراف",null).show()
+                }.setNegativeButton("انصراف",null).show()
+        }.setNegativeButton("انصراف",null).show()
+    }
+
     private fun changeList() {
         selectedItemId=null
         selectedEmployeeId=null
@@ -368,6 +445,9 @@ class WorkDetailActivity : Activity() {
         seniorityField.isEnabled=value
         maritalField.isEnabled=value
         nonSubjectField.isEnabled=value
+        subjectNonrecurringField.isEnabled=value
+        startDateField.isEnabled=value
+        leaveDateField.isEnabled=value
         hardshipField.isEnabled=value
         updatePreview()
     }
@@ -382,6 +462,10 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText("")
         maritalField.setText("")
         nonSubjectField.setText("")
+        subjectNonrecurringField.setText("")
+        startDateField.setText("")
+        leaveDateField.setText("")
+        if(::jobInfo.isInitialized)jobInfo.text="عنوان شغل: —  |  کد شغل: —"
         hardshipField.isChecked=false
         enableEdit(false)
         formStatus.text=if(employees.isEmpty())
@@ -398,6 +482,9 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText("0")
         maritalField.setText("0")
         nonSubjectField.setText("0")
+        subjectNonrecurringField.setText("0")
+        startDateField.setText("")
+        leaveDateField.setText("")
         hardshipField.isChecked=false
         formStatus.text="کارمند و ارقام ماهانه را وارد کنید، سپس «ثبت» را بزنید."
     }
@@ -421,6 +508,10 @@ class WorkDetailActivity : Activity() {
         seniorityField.setText(item.seniorityDaily.toString())
         maritalField.setText(item.maritalAllowance.toString())
         nonSubjectField.setText(item.nonSubjectBenefits.toString())
+        subjectNonrecurringField.setText(item.subjectNonrecurringBenefits.toString())
+        startDateField.setText(item.workStartDate)
+        leaveDateField.setText(item.workLeaveDate)
+        showJobInfo(item.employeeId)
         hardshipField.isChecked=item.hardshipEligible
         val index=employees.indexOfFirst{it.id==item.employeeId}
         employeePicker.setSelection(index+1)
@@ -436,11 +527,14 @@ class WorkDetailActivity : Activity() {
         val w=wageField.text.toString()
         val b=benefitField.text.toString()
         val month=currentList()?.month ?: 0
+        val rate=currentList()?.let{insuredRate(it.id)} ?: 700
         val result=WorkDetailRules.calculateExtended(
             d,w,b,seniorityField.text.toString(),maritalField.text.toString(),
-            nonSubjectField.text.toString(),month,currentList()?.year)
+            nonSubjectField.text.toString(),month,currentList()?.year,
+            subjectNonrecurringField.text.toString(),rate)
         preview.text=if(result==null)"جمع دستمزد و مزایا: —"
-            else "جمع مشمول: ${amount(result.subjectTotal)} ریال  •  جمع پرداختی: ${amount(result.grossTotal)} ریال"
+            else "جمع مشمول: ${amount(result.subjectTotal)} ریال  •  جمع پرداختی: ${amount(result.grossTotal)} ریال"+
+                "  •  سهم بیمه‌شده (${"%.2f".format(rate/100.0)}٪): ${amount(result.insuredShare)} ریال"
     }
     private fun saveItem() {
         if(!::employeePicker.isInitialized || !editing){
@@ -452,7 +546,8 @@ class WorkDetailActivity : Activity() {
         val computed=WorkDetailRules.calculateExtended(
             daysField.text.toString(),wageField.text.toString(),
             benefitField.text.toString(),seniorityField.text.toString(),
-            maritalField.text.toString(),nonSubjectField.text.toString(),list.month,list.year
+            maritalField.text.toString(),nonSubjectField.text.toString(),list.month,list.year,
+            subjectNonrecurringField.text.toString(),insuredRate(list.id)
         ) ?: run{toast("روز کارکرد یا مبالغ معتبر نیستند؛ سقف روزها را بررسی کنید");return}
         if(selectedItemId!=null && employee.id!=selectedEmployeeId){
             toast("کارمند ردیف ثبت‌شده قابل تغییر نیست");return
@@ -480,6 +575,9 @@ class WorkDetailActivity : Activity() {
             put("seniority_daily",computed.seniorityDaily)
             put("marital_allowance",computed.maritalAllowance)
             put("non_subject_benefits",computed.nonSubjectBenefits)
+            put("subject_nonrecurring_benefits",computed.subjectNonrecurringBenefits)
+            put("work_start_date",startDateField.text.toString().trim())
+            put("work_leave_date",leaveDateField.text.toString().trim())
             put("work_detail_completed",1)
             put("hardship_eligible",if(hardshipField.isChecked)1 else 0)
         }
@@ -515,7 +613,8 @@ class WorkDetailActivity : Activity() {
                       COALESCE(e.last_name,''),COALESCE(e.insurance_no,''),
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
-                      i.work_detail_completed,i.hardship_eligible
+                      i.work_detail_completed,i.hardship_eligible,
+                      i.subject_nonrecurring_benefits,i.work_start_date,i.work_leave_date
                FROM insurance_list_items i LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.id=? AND i.list_id=?""",
             arrayOf(id.toString(),list.id.toString())
@@ -525,7 +624,8 @@ class WorkDetailActivity : Activity() {
                 "${c.getString(2)} ${c.getString(3)}",
                 c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                 if(c.isNull(8))null else c.getLong(8),"",
-                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1,c.getInt(13)==1
+                c.getLong(9),c.getLong(10),c.getLong(11),c.getInt(12)==1,c.getInt(13)==1,
+                c.getLong(14),c.getString(15)?:"",c.getString(16)?:""
             ))
         }
     }
@@ -618,6 +718,7 @@ class WorkDetailActivity : Activity() {
         var seniorityTotal=0L
         var maritalTotal=0L
         var nonSubjectTotal=0L
+        var subjectNonrecurringTotal=0L
         var grandTotal=0L
         var mismatch=0
         var overflow=false
@@ -628,7 +729,8 @@ class WorkDetailActivity : Activity() {
                       i.days,i.daily_wage,i.benefits,e.workshop_id,
                       COALESCE(e.personnel_no,''),
                       i.seniority_daily,i.marital_allowance,i.non_subject_benefits,
-                      i.work_detail_completed,i.hardship_eligible
+                      i.work_detail_completed,i.hardship_eligible,
+                      i.subject_nonrecurring_benefits,i.work_start_date,i.work_leave_date
                FROM insurance_list_items i
                LEFT JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.last_name,e.first_name,i.id""",
@@ -639,7 +741,8 @@ class WorkDetailActivity : Activity() {
                     "${c.getString(2)} ${c.getString(3)}".trim(),
                     c.getString(4),c.getInt(5),c.getLong(6),c.getLong(7),
                     if(c.isNull(8))null else c.getLong(8),c.getString(9),
-                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1,c.getInt(14)==1)
+                    c.getLong(10),c.getLong(11),c.getLong(12),c.getInt(13)==1,c.getInt(14)==1,
+                    c.getLong(15),c.getString(16)?:"",c.getString(17)?:"")
                 val incompatible=item.workshopId!=list.workshopId
                 if(incompatible)mismatch++
                 try {
@@ -653,17 +756,20 @@ class WorkDetailActivity : Activity() {
                         Math.multiplyExact(item.days.toLong(),item.seniorityDaily))
                     maritalTotal=Math.addExact(maritalTotal,item.maritalAllowance)
                     nonSubjectTotal=Math.addExact(nonSubjectTotal,item.nonSubjectBenefits)
-                    grandTotal=Math.addExact(Math.addExact(
-                        Math.addExact(wagesTotal,benefitsTotal),seniorityTotal),maritalTotal)
+                    subjectNonrecurringTotal=Math.addExact(
+                        subjectNonrecurringTotal,item.subjectNonrecurringBenefits)
+                    grandTotal=Math.addExact(Math.addExact(Math.addExact(
+                        Math.addExact(wagesTotal,benefitsTotal),seniorityTotal),maritalTotal),
+                        subjectNonrecurringTotal)
                 }catch(ex:ArithmeticException){overflow=true}
                 val name=item.name.ifEmpty{"کارمند ناموجود"}
                 if(!WorkDetailRules.matchesSearch(
                     name,item.insurance,item.personnelNumber,item.employeeId,needle
                 ))continue
                 val totals=try{
-                    val extra=Math.addExact(item.benefits,
+                    val extra=Math.addExact(Math.addExact(item.benefits,
                         Math.addExact(Math.multiplyExact(item.days.toLong(),item.seniorityDaily),
-                            item.maritalAllowance))
+                            item.maritalAllowance)),item.subjectNonrecurringBenefits)
                     Pair(amount(extra),amount(Math.addExact(
                         Math.multiplyExact(item.days.toLong(),item.dailyWage),extra)))
                 }catch(ex:ArithmeticException){Pair("خطای محاسبه","خطای محاسبه")}
@@ -697,6 +803,7 @@ class WorkDetailActivity : Activity() {
             "سایر مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(benefitsTotal)} ریال"),
             "جمع پایه سنوات" to (if(overflow)"خطای محاسبات" else "${amount(seniorityTotal)} ریال"),
             "جمع حق تأهل" to (if(overflow)"خطای محاسبات" else "${amount(maritalTotal)} ریال"),
+            "جمع مزایای مشمول غیرمستمر" to (if(overflow)"خطای محاسبات" else "${amount(subjectNonrecurringTotal)} ریال"),
             "جمع مزایای غیرمشمول" to (if(overflow)"خطای محاسبات" else "${amount(nonSubjectTotal)} ریال"),
             "جمع دستمزد و مزایای مشمول" to (if(overflow)"خطای محاسبات" else "${amount(grandTotal)} ریال")
         )))

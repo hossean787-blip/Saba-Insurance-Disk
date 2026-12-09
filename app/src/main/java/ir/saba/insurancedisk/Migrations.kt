@@ -22,7 +22,7 @@ import org.json.JSONObject
  * opened for writing.
  */
 internal object Migrations {
-    const val SCHEMA_VERSION = 12
+    const val SCHEMA_VERSION = 13
     const val FIRST_VERSION = 1
 
     const val LEDGER = "schema_migrations"
@@ -130,7 +130,7 @@ internal object Migrations {
         }
 
         if (fromVersion >= toVersion) {
-            verifyRequiredSchema(db)
+            verifyRequiredSchema(db, toVersion)
             return Report(
                 fromVersion, toVersion, emptyList(), counts(db), counts(db),
                 detectIssues(db), backupPath
@@ -161,7 +161,7 @@ internal object Migrations {
                 }
             val after = counts(db)
             checkCounts(before, after, toVersion)
-            verifyRequiredSchema(db)
+            verifyRequiredSchema(db, toVersion)
             val issues = detectIssues(db)
             if (ownTransaction) db.setTransactionSuccessful()
             return Report(
@@ -188,6 +188,7 @@ internal object Migrations {
         createIndexes(db)
         createIntegrityTriggers(db)
         createV12(db, now)
+        createV13(db)
         val current = counts(db)
         val issues = detectIssues(db)
         record(
@@ -256,8 +257,30 @@ internal object Migrations {
             "کارفرما، قواعد سالانه، لاگ حسابرسی، آرشیو ارسال و انتقال کارمند"
         ) { db ->
             createV12(db)
+        },
+        Step(
+            13,
+            "تاریخ شروع و ترک کار و مزایای مشمول غیرمستمر ریزکارکرد"
+        ) { db ->
+            createV13(db)
         }
     )
+
+    /**
+     * Version 13 is additive: it only adds columns to `insurance_list_items` and keeps
+     * every existing row and value. Old rows get an empty date and a zero allowance.
+     */
+    internal fun createV13(db: SQLiteDatabase) {
+        if (!columnExists(db, "insurance_list_items", "work_start_date")) {
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN work_start_date TEXT NOT NULL DEFAULT ''")
+        }
+        if (!columnExists(db, "insurance_list_items", "work_leave_date")) {
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN work_leave_date TEXT NOT NULL DEFAULT ''")
+        }
+        if (!columnExists(db, "insurance_list_items", "subject_nonrecurring_benefits")) {
+            db.execSQL("ALTER TABLE insurance_list_items ADD COLUMN subject_nonrecurring_benefits INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 
     /**
      * Version 12 is additive: no existing table is rebuilt and no row is deleted.
@@ -435,7 +458,7 @@ internal object Migrations {
         }
     }
 
-    private fun verifyRequiredSchema(db: SQLiteDatabase) {
+    private fun verifyRequiredSchema(db: SQLiteDatabase, toVersion: Int) {
         REQUIRED_COLUMNS.forEach { (table, columns) ->
             if (!tableExists(db, table)) {
                 throw MigrationException("جدول «$table» در پایگاه دادهٔ ارتقایافته وجود ندارد.")
@@ -456,6 +479,12 @@ internal object Migrations {
             !columnExists(db, "insurance_lists", "checked_at")
         ) {
             throw MigrationException("ستون‌های نسخهٔ ۱۲ پس از مهاجرت ساخته نشده‌اند.")
+        }
+        if (toVersion >= 13 && listOf(
+                "work_start_date", "work_leave_date", "subject_nonrecurring_benefits"
+            ).any { !columnExists(db, "insurance_list_items", it) }
+        ) {
+            throw MigrationException("ستون‌های نسخهٔ ۱۳ پس از مهاجرت ساخته نشده‌اند.")
         }
         INDEXES.forEach { index ->
             if (!indexExists(db, index)) {

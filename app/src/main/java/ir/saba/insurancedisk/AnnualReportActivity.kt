@@ -219,7 +219,7 @@ class AnnualReportActivity : Activity() {
         val result = mutableListOf<MonthRow>()
         store.readableDatabase.rawQuery(
             """SELECT l.month,COUNT(DISTINCT l.id),COUNT(i.id),COALESCE(SUM(i.days),0),
-                      COALESCE(SUM(i.days*i.daily_wage+i.benefits+i.days*i.seniority_daily+i.marital_allowance),0)
+                      COALESCE(SUM(i.days*i.daily_wage+i.benefits+i.days*i.seniority_daily+i.marital_allowance+i.subject_nonrecurring_benefits),0)
                FROM insurance_lists l LEFT JOIN insurance_list_items i ON i.list_id=l.id
                WHERE l.year=? GROUP BY l.month ORDER BY l.month""",
             arrayOf(year.toString())
@@ -236,7 +236,7 @@ class AnnualReportActivity : Activity() {
         store.readableDatabase.rawQuery(
             """SELECT w.name,w.code,COUNT(DISTINCT l.id),COUNT(i.id),
                       COALESCE(SUM(i.days),0),
-                      COALESCE(SUM(i.days*i.daily_wage+i.benefits+i.days*i.seniority_daily+i.marital_allowance),0)
+                      COALESCE(SUM(i.days*i.daily_wage+i.benefits+i.days*i.seniority_daily+i.marital_allowance+i.subject_nonrecurring_benefits),0)
                FROM workshops w
                JOIN insurance_lists l ON l.workshop_id=w.id AND l.year=?
                LEFT JOIN insurance_list_items i ON i.list_id=l.id

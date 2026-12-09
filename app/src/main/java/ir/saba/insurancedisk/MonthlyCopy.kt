@@ -33,6 +33,9 @@ internal object MonthlyCopy {
         val seniorityDaily: Long = 0L,
         val maritalAllowance: Long = 0L,
         val nonSubjectBenefits: Long = 0L,
+        val subjectNonrecurringBenefits: Long = 0L,
+        val workStartDate: String = "",
+        val workLeaveDate: String = "",
         val hardship: Boolean = false,
         val active: Boolean = true
     )
@@ -46,6 +49,9 @@ internal object MonthlyCopy {
         val seniorityDaily: Long,
         val maritalAllowance: Long,
         val nonSubjectBenefits: Long,
+        val subjectNonrecurringBenefits: Long,
+        val workStartDate: String,
+        val workLeaveDate: String,
         val hardship: Boolean,
         val completed: Boolean
     )
@@ -72,24 +78,40 @@ internal object MonthlyCopy {
         else -> year to month + 1
     }
 
+    /**
+     * @param target destination period. When it is set, days are capped to the real
+     * length of the destination month and the monthly allowances are recalculated in
+     * proportion to the worked days.
+     */
     fun plan(
         source: List<SourceRow>,
         workshopId: Long,
         workshopEmployees: Map<Long, String>,
-        options: Options
+        options: Options,
+        target: Pair<Int, Int>? = null
     ): Plan {
         val copied = mutableListOf<Planned>()
         val skipped = mutableListOf<String>()
+        val targetDays = target?.let { (year, month) -> WorkDetailRules.maxDays(month, year) } ?: 0
         source.forEach { row ->
             when {
                 row.workshopId == null || row.workshopId != workshopId || !row.active ->
                     skipped.add(row.name)
                 else -> {
-                    val days = if (options.days) row.days else 0
+                    val rawDays = if (options.days) row.days else 0
+                    val days = if (targetDays > 0) rawDays.coerceAtMost(targetDays) else rawDays
                     val wage = if (options.wages) row.dailyWage else 0L
                     val benefits = if (options.wages) row.benefits else 0L
                     val seniority = if (options.allowances) row.seniorityDaily else 0L
-                    val marital = if (options.allowances) row.maritalAllowance else 0L
+                    val marital = prorated(
+                        row.maritalAllowance, WorkDetailRules.FULL_MARITAL_ALLOWANCE,
+                        days, target, options.allowances
+                    )
+                    val nonrecurring = prorated(
+                        row.subjectNonrecurringBenefits,
+                        WorkDetailRules.FULL_SUBJECT_NONRECURRING,
+                        days, target, options.allowances
+                    )
                     val nonSubject = if (options.allowances) row.nonSubjectBenefits else 0L
                     copied.add(
                         Planned(
@@ -101,9 +123,13 @@ internal object MonthlyCopy {
                             seniorityDaily = seniority,
                             maritalAllowance = marital,
                             nonSubjectBenefits = nonSubject,
+                            subjectNonrecurringBenefits = nonrecurring,
+                            workStartDate = row.workStartDate,
+                            workLeaveDate = row.workLeaveDate,
                             hardship = options.allowances && row.hardship,
                             completed = days > 0 || wage > 0L || benefits > 0L ||
-                                seniority > 0L || marital > 0L || nonSubject > 0L
+                                seniority > 0L || marital > 0L || nonSubject > 0L ||
+                                nonrecurring > 0L
                         )
                     )
                 }
@@ -113,9 +139,25 @@ internal object MonthlyCopy {
         val additions = if (!options.addNewEmployees) emptyList() else workshopEmployees
             .filterKeys { it !in present }
             .map { (id, name) ->
-                Planned(id, name, 0, 0L, 0L, 0L, 0L, 0L, false, false)
+                Planned(id, name, 0, 0L, 0L, 0L, 0L, 0L, 0L, "", "", false, false)
             }
         return Plan(copied + additions, copied.size, additions.size, skipped)
+    }
+
+    /** Monthly allowances are recalculated for the destination month when it is known. */
+    private fun prorated(
+        copiedValue: Long,
+        fullMonthAmount: Long,
+        days: Int,
+        target: Pair<Int, Int>?,
+        allowances: Boolean
+    ): Long = when {
+        !allowances -> 0L
+        target == null -> copiedValue
+        copiedValue <= 0L -> 0L
+        else -> WorkDetailRules.prorateMonthlyAmount(
+            fullMonthAmount, days, target.second, target.first
+        ) ?: 0L
     }
 
     private data class Header(
@@ -166,7 +208,8 @@ internal object MonthlyCopy {
         db.rawQuery(
             """SELECT e.id,e.workshop_id,COALESCE(e.first_name,''),COALESCE(e.last_name,''),e.name,
                       i.days,i.daily_wage,i.benefits,i.seniority_daily,i.marital_allowance,
-                      i.non_subject_benefits,i.hardship_eligible,e.active
+                      i.non_subject_benefits,i.hardship_eligible,e.active,
+                      i.subject_nonrecurring_benefits,i.work_start_date,i.work_leave_date
                FROM insurance_list_items i JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.personnel_no,e.id""",
             arrayOf(sourceListId.toString())
@@ -181,12 +224,15 @@ internal object MonthlyCopy {
                         days = c.getInt(5), dailyWage = c.getLong(6), benefits = c.getLong(7),
                         seniorityDaily = c.getLong(8), maritalAllowance = c.getLong(9),
                         nonSubjectBenefits = c.getLong(10), hardship = c.getInt(11) == 1,
-                        active = c.getInt(12) == 1
+                        active = c.getInt(12) == 1,
+                        subjectNonrecurringBenefits = c.getLong(13),
+                        workStartDate = c.getString(14).orEmpty(),
+                        workLeaveDate = c.getString(15).orEmpty()
                     )
                 )
             }
         }
-        val plan = plan(sourceRows, header.workshopId, employees, options)
+        val plan = plan(sourceRows, header.workshopId, employees, options, year to month)
 
         val notes = mutableListOf<String>()
         if (plan.rows.isEmpty()) {
@@ -198,6 +244,7 @@ internal object MonthlyCopy {
         if (!options.days) notes.add("روزهای کارکرد منتقل نشد؛ ماه جدید با صفر شروع می‌شود.")
         if (!options.wages) notes.add("دستمزد روزانه و مزایای ماهانه منتقل نشد.")
         if (!options.allowances) notes.add("پایه سنوات، حق تأهل، مزایای غیرمشمول و مشاغل سخت منتقل نشد.")
+        else notes.add("حق تأهل و مزایای مشمول ماهانه بر اساس روزهای کارکرد و طول ماه مقصد دوباره محاسبه شد.")
         if (MonthlyInsuranceRules.minimumDailyWage(year) == null) {
             notes.add("قواعد محاسبه سال $year ثبت نشده است؛ محاسبه حق بیمه این دوره انجام نمی‌شود.")
         }
@@ -234,6 +281,9 @@ internal object MonthlyCopy {
                         put("seniority_daily", row.seniorityDaily)
                         put("marital_allowance", row.maritalAllowance)
                         put("non_subject_benefits", row.nonSubjectBenefits)
+                        put("subject_nonrecurring_benefits", row.subjectNonrecurringBenefits)
+                        put("work_start_date", row.workStartDate)
+                        put("work_leave_date", row.workLeaveDate)
                         put("work_detail_completed", if (row.completed) 1 else 0)
                         put("hardship_eligible", if (row.hardship) 1 else 0)
                     }
