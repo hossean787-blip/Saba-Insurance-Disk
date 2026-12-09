@@ -319,7 +319,7 @@ class WorkDetailActivity : Activity() {
             bottomMargin=dp(8)
         })
         editor.addView(label(
-            "راهنمای ۱۴۰۵: پایه سنوات روزانه ۱۶۶٬۶۶۷ ریال برای افراد واجد شرایط؛ حق تأهل ماهانه ۵٬۰۰۰٬۰۰۰ ریال. مبالغ مطابق وضعیت فرد وارد شود.",
+            "برای مزایای ماهانه مشمول و حق تأهل، مبلغی غیرصفر وارد کنید تا با روزکارکرد و تعداد روزهای واقعی ماه محاسبه شود؛ برای فرد غیرمشمول صفر بماند.",
             11.5f,muted).apply{setPadding(dp(6),0,dp(6),dp(13))})
         preview=label("جمع دستمزد و مزایا: —",14f,blue).apply {
             setTypeface(null,Typeface.BOLD)
@@ -342,14 +342,12 @@ class WorkDetailActivity : Activity() {
         val watcher=object:TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
-            override fun afterTextChanged(s:Editable?){updatePreview()}
+            override fun afterTextChanged(s:Editable?){
+                updateMonthlyAllowances()
+                updatePreview()
+            }
         }
         daysField.addTextChangedListener(watcher)
-        daysField.addTextChangedListener(object:TextWatcher {
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
-            override fun afterTextChanged(s:Editable?){updateMonthlyAllowances()}
-        })
         wageField.addTextChangedListener(watcher)
         benefitField.addTextChangedListener(watcher)
         seniorityField.addTextChangedListener(watcher)
