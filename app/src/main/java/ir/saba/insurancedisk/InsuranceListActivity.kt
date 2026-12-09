@@ -985,8 +985,9 @@ class InsuranceListActivity : Activity() {
             searchField.setText("")
             loadSelected()
             refreshRows()
-            msg("لیست کپی شد؛ $copied ریزکارکرد منتقل شد؛ مزایای غیرمستمر برای ماه جدید صفر شد"+
-                if(skippedTransferred>0)؛ $skippedTransferred کارمند منتقل‌شده به کارگاه دیگر کپی نشد" else "")
+            val skippedMessage=if(skippedTransferred>0)
+                "؛ $skippedTransferred کارمند منتقل‌شده به کارگاه دیگر کپی نشد" else ""
+            msg("لیست کپی شد؛ $copied ریزکارکرد منتقل شد؛ مزایای غیرمستمر برای ماه جدید صفر شد"+skippedMessage)
         }catch(ex:Exception){
             if(db.inTransaction())db.endTransaction()
             msg("کپی انجام نشد: ${ex.message ?: "خطای پایگاه داده"}")
