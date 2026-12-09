@@ -21,6 +21,11 @@ internal object WorkDetailRules {
     const val FULL_MARITAL_ALLOWANCE = 5_000_000L
     const val FULL_SUBJECT_NONRECURRING = 52_000_000L
 
+    private val JALALI_BREAKS = intArrayOf(
+        -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181,
+        1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178
+    )
+
     fun <T> fromPlaceholder(items:List<T>,selectedIndex:Int):T? =
         if(selectedIndex<=0)null else items.getOrNull(selectedIndex-1)
 
@@ -40,13 +45,36 @@ internal object WorkDetailRules {
         return if(value.matches(Regex("[0-9]+")))value.toLongOrNull() else null
     }
 
-    /** Maximum workable calendar days. Esfand 30 is allowed for leap-year lists. */
+    /** Maximum workable calendar days in a Jalali month. */
     fun maxDays(month:Int,year:Int?=null)=when {
         month in 1..6 -> 31
         month in 7..11 -> 30
-        month==12 && (year==1404 || year==1405) -> 29
-        month==12 -> 30
+        month==12 && year==null -> 30
+        month==12 && year in -61 until 3178 ->
+            if(isLeapJalaliYear(year!!)) 30 else 29
+        month==12 -> 0
         else -> 0
+    }
+
+    /**
+     * Borkowski/Jalaali break-year calculation. Returns true only for leap years
+     * in the supported Jalali range; this avoids assuming every unspecified year
+     * after 1405 has a 30-day Esfand.
+     */
+    private fun isLeapJalaliYear(year:Int):Boolean {
+        var jp=JALALI_BREAKS[0]
+        var jump=0
+        for(i in 1 until JALALI_BREAKS.size) {
+            val jm=JALALI_BREAKS[i]
+            jump=jm-jp
+            if(year<jm) break
+            jp=jm
+        }
+        var n=year-jp
+        if(jump-n<6) n=n-jump+((jump+4)/33)*33
+        var leap=(((n+1)%33)-1)%4
+        if(leap==-1) leap=4
+        return leap==0
     }
 
     /**
