@@ -105,19 +105,20 @@ class ExcelExportTest {
         val headings = rows.firstOrNull { it.contains("جمع مشمول") }
         assertNotNull("ردیف عنوان ستون‌ها پیدا نشد", headings)
         assertEquals("شماره بیمه", headings!![1])
-        assertEquals("جمع مشمول", headings[11])
+        assertEquals("مزایای مشمول غیرمستمر", headings[10])
+        assertEquals("جمع مشمول", headings[12])
 
         val person = rows.firstOrNull { it.getOrNull(1) == "0001234567" }
         assertNotNull("ردیف بیمه‌شده پیدا نشد", person)
         assertEquals("30", person!![5])
         assertEquals("5541850", person[6])
-        assertEquals("166255500", person[11])
         assertEquals("166255500", person[12])
+        assertEquals("166255500", person[13])
 
         val totals = rows.firstOrNull { it.firstOrNull() == "جمع کل" }
         assertNotNull("ردیف جمع کل پیدا نشد", totals)
         assertEquals("1 نفر", totals!![1])
-        assertEquals("166255500", totals[11])
+        assertEquals("166255500", totals[12])
     }
 
     @Test fun exportsAnEmptyListWithoutCrashing() {

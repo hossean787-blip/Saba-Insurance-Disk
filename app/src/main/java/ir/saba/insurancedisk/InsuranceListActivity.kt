@@ -438,7 +438,7 @@ class InsuranceListActivity : Activity() {
         try{
             val sql="""SELECT l.id,w.name,w.code,l.year,l.month,l.list_number,
                     COUNT(i.id),COALESCE(SUM(i.days),0),
-                    COALESCE(SUM(i.days*i.daily_wage+i.benefits+i.days*i.seniority_daily+i.marital_allowance),0)
+                    COALESCE(SUM(i.days*i.daily_wage+i.benefits+i.days*i.seniority_daily+i.marital_allowance+i.subject_nonrecurring_benefits),0)
                 FROM insurance_lists l JOIN workshops w ON w.id=l.workshop_id
                 LEFT JOIN insurance_list_items i ON i.list_id=l.id
                 GROUP BY l.id,w.name,w.code,l.year,l.month,l.list_number
@@ -499,12 +499,14 @@ class InsuranceListActivity : Activity() {
         val result=mutableListOf<MonthlyInsuranceEntry>()
         store.readableDatabase.rawQuery(
             """SELECT days,daily_wage,benefits,seniority_daily,marital_allowance,
-                      non_subject_benefits,hardship_eligible FROM insurance_list_items
+                      non_subject_benefits,hardship_eligible,subject_nonrecurring_benefits
+               FROM insurance_list_items
                WHERE list_id=? ORDER BY id""",arrayOf(id.toString())
         ).use{c->while(c.moveToNext()){
             result.add(MonthlyInsuranceEntry(
                 c.getInt(0),c.getLong(1),c.getLong(2),
-                c.getLong(3),c.getLong(4),c.getLong(5),c.getInt(6)==1))
+                c.getLong(3),c.getLong(4),c.getLong(5),c.getInt(6)==1,
+                c.getLong(7)))
         }}
         return result
     }
@@ -569,7 +571,7 @@ class InsuranceListActivity : Activity() {
         try{
             val entries=loadMonthlyEntries(id)
             var days=0L;var dailyWageTotal=0L;var wage=0L;var seniority=0L;var marital=0L
-            var benefits=0L;var nonSubject=0L
+            var benefits=0L;var nonSubject=0L;var nonrecurring=0L
             entries.forEach{
                 days=Math.addExact(days,it.days.toLong())
                 dailyWageTotal=Math.addExact(dailyWageTotal,it.dailyWage)
@@ -578,9 +580,10 @@ class InsuranceListActivity : Activity() {
                 marital=Math.addExact(marital,it.maritalAllowance)
                 benefits=Math.addExact(benefits,it.benefits)
                 nonSubject=Math.addExact(nonSubject,it.nonSubjectBenefits)
+                nonrecurring=Math.addExact(nonrecurring,it.subjectNonrecurring)
             }
             val subject=Math.addExact(Math.addExact(wage,seniority),
-                Math.addExact(benefits,marital))
+                Math.addExact(Math.addExact(benefits,marital),nonrecurring))
             val totalPay=Math.addExact(subject,nonSubject)
             group("جدول اصلی کارکرد",listOf(
                 "تعداد نفرات" to entries.size.toString(),
@@ -589,7 +592,8 @@ class InsuranceListActivity : Activity() {
                 "پایه سنواتی" to "${amount(seniority)} ریال",
                 "جمع دستمزد ماهانه" to "${amount(wage)} ریال",
                 "جمع مزایای ماهانه مشمول" to "${amount(benefits)} ریال",
-                "حق تأهل" to "${amount(marital)} ریال"
+                "حق تأهل" to "${amount(marital)} ریال",
+                "مزایای مشمول غیرمستمر" to "${amount(nonrecurring)} ریال"
             ))
             group("جمع کل دستمزد و مزایای ماهانه",listOf(
                 "جمع مشمول بیمه" to "${amount(subject)} ریال",

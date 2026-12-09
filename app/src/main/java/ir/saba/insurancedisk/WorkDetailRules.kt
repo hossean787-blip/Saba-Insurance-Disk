@@ -6,12 +6,20 @@ internal object WorkDetailRules {
     data class ExtendedCalculation(
         val days:Int,val dailyWage:Long,val benefits:Long,
         val seniorityDaily:Long,val maritalAllowance:Long,
-        val nonSubjectBenefits:Long,val subjectTotal:Long,val grossTotal:Long
+        val nonSubjectBenefits:Long,val subjectTotal:Long,val grossTotal:Long,
+        val subjectNonrecurringBenefits:Long=0L,
+        val wageMonthly:Long=0L,
+        val insuredShare:Long=0L
     ){
         val seniorityMonthly:Long get()=Math.multiplyExact(days.toLong(),seniorityDaily)
         val subjectAllowances:Long get()=Math.addExact(
-            Math.addExact(benefits,seniorityMonthly),maritalAllowance)
+            Math.addExact(benefits,Math.addExact(seniorityMonthly,maritalAllowance)),
+            subjectNonrecurringBenefits)
     }
+
+    /** Full-month reference amounts used for proportional monthly allowances. */
+    const val FULL_MARITAL_ALLOWANCE = 5_000_000L
+    const val FULL_SUBJECT_NONRECURRING = 52_000_000L
 
     fun <T> fromPlaceholder(items:List<T>,selectedIndex:Int):T? =
         if(selectedIndex<=0)null else items.getOrNull(selectedIndex-1)
@@ -41,22 +49,40 @@ internal object WorkDetailRules {
         else -> 0
     }
 
+    /**
+     * Pro-rate a full-month allowance by worked days and the real length of the
+     * destination month. The result is rounded to the nearest rial.
+     */
+    fun prorateMonthlyAmount(fullMonthAmount:Long,days:Int,month:Int,year:Int?=null):Long? {
+        val monthDays=maxDays(month,year)
+        if(fullMonthAmount<0L || monthDays<=0 || days<0 || days>monthDays)return null
+        return try {
+            (Math.multiplyExact(fullMonthAmount,days.toLong())+monthDays.toLong()/2L)/monthDays.toLong()
+        }catch(ex:ArithmeticException){null}
+    }
+
     fun calculateExtended(
         days:String,dailyWage:String,benefits:String,
         seniorityDaily:String,maritalAllowance:String,nonSubjectBenefits:String,
-        month:Int,year:Int?=null
+        month:Int,year:Int?=null,
+        subjectNonrecurringBenefits:String="",insuredRateBps:Int=700
     ):ExtendedCalculation? {
         val base=calculate(days,dailyWage,benefits,month,year) ?:return null
         val seniority=parseNonnegative(seniorityDaily) ?:return null
         val marital=parseNonnegative(maritalAllowance) ?:return null
         val nonSubject=parseNonnegative(nonSubjectBenefits) ?:return null
+        val nonrecurring=if(subjectNonrecurringBenefits.isBlank())0L
+            else parseNonnegative(subjectNonrecurringBenefits) ?:return null
+        if(insuredRateBps !in 0..10000)return null
         return try{
-            val subject=Math.addExact(
-                Math.addExact(base.total,Math.multiplyExact(base.days.toLong(),seniority)),
-                marital)
+            val wageMonthly=Math.multiplyExact(base.days.toLong(),
+                Math.addExact(base.dailyWage,seniority))
+            val allowances=Math.addExact(Math.addExact(base.benefits,marital),nonrecurring)
+            val subject=Math.addExact(wageMonthly,allowances)
             val gross=Math.addExact(subject,nonSubject)
-            ExtendedCalculation(base.days,base.dailyWage,base.benefits,
-                seniority,marital,nonSubject,subject,gross)
+            val insured=Math.multiplyExact(subject,insuredRateBps.toLong())/10000L
+            ExtendedCalculation(base.days,base.dailyWage,base.benefits,seniority,marital,
+                nonSubject,subject,gross,nonrecurring,wageMonthly,insured)
         }catch(e:ArithmeticException){null}
     }
 

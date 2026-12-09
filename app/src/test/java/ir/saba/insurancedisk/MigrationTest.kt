@@ -54,7 +54,8 @@ class MigrationTest {
             val store = MainActivity.Store(context)
             val db = store.writableDatabase
             try {
-                assertEquals("نسخهٔ پایگاه داده پس از مهاجرت", 12, db.version)
+                assertEquals("نسخهٔ پایگاه داده پس از مهاجرت",
+                    Migrations.SCHEMA_VERSION, db.version)
                 assertEquals(1, count(db, "workshops"))
                 assertEquals(1, count(db, "employees"))
                 val expectedLists = if (version >= 4) 1 else 0
@@ -69,7 +70,7 @@ class MigrationTest {
                 assertTrue(Migrations.triggerExists(db, "trg_employee_workshop_insert"))
                 val status = Migrations.status(db)
                 assertNotNull("گزارش مهاجرت ثبت نشد", status)
-                assertEquals(12, status!!.version)
+                assertEquals(Migrations.SCHEMA_VERSION, status!!.version)
                 assertEquals(1, status.counts["workshops"])
 
                 val backups = MigrationBackup.backupDirectory(context)
@@ -86,6 +87,49 @@ class MigrationTest {
             } finally {
                 store.close()
             }
+        }
+    }
+
+    @Test
+    fun versionThirteenKeepsOldRowsAndAddsWorkDetailColumns() {
+        clean()
+        createLegacy(10)
+        val db = SQLiteDatabase.openDatabase(
+            context.getDatabasePath("insurance.db").path, null, SQLiteDatabase.OPEN_READWRITE
+        )
+        try {
+            val before = db.rawQuery(
+                "SELECT days,daily_wage,benefits FROM insurance_list_items", null
+            ).use { c ->
+                assertTrue(c.moveToFirst())
+                Triple(c.getInt(0), c.getLong(1), c.getLong(2))
+            }
+            val report = Migrations.migrate(db, 10, Migrations.SCHEMA_VERSION)
+            assertTrue(report.appliedVersions.contains(13))
+            assertTrue(report.countsPreserved)
+            val columns = db.rawQuery("PRAGMA table_info(insurance_list_items)", null)
+                .use { c ->
+                    val names = mutableSetOf<String>()
+                    while (c.moveToNext()) names.add(c.getString(c.getColumnIndex("name")))
+                    names
+                }
+            assertTrue("work_start_date" in columns)
+            assertTrue("work_leave_date" in columns)
+            assertTrue("subject_nonrecurring_benefits" in columns)
+            db.rawQuery(
+                """SELECT days,daily_wage,benefits,subject_nonrecurring_benefits,work_start_date
+                   FROM insurance_list_items""",
+                null
+            ).use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(before.first, c.getInt(0))
+                assertEquals(before.second, c.getLong(1))
+                assertEquals(before.third, c.getLong(2))
+                assertEquals(0L, c.getLong(3))
+                assertEquals("", c.getString(4))
+            }
+        } finally {
+            db.close()
         }
     }
 
@@ -253,10 +297,10 @@ class MigrationTest {
         val store = MainActivity.Store(context)
         val db = store.writableDatabase
         try {
-            assertEquals(12, db.version)
+            assertEquals(Migrations.SCHEMA_VERSION, db.version)
             val status = Migrations.status(db)
             assertNotNull(status)
-            assertEquals(12, status!!.version)
+            assertEquals(Migrations.SCHEMA_VERSION, status!!.version)
             assertEquals(0, status.issues.size)
             assertTrue(Migrations.indexExists(db, "idx_items_employee"))
             assertTrue(Migrations.triggerExists(db, "trg_workshop_delete"))

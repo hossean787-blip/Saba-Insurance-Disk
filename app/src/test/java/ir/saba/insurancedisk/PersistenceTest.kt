@@ -91,7 +91,8 @@ class PersistenceTest {
             assertEquals(5_541_850L, it.getLong(1))
             assertEquals(1_000_000L, it.getLong(2))
             assertEquals(100_000L, it.getLong(3))
-            assertEquals(500_000L, it.getLong(4))
+            // حق تأهل ماهانه در ماه مقصد (۳۱ روزه) نسبت به ۳۰ روز کارکرد بازمحاسبه می‌شود.
+            assertEquals(4_838_710L, it.getLong(4))
             assertEquals(2_000_000L, it.getLong(5))
             assertEquals(1, it.getInt(6))
         }

@@ -70,7 +70,47 @@ class MonthlyCopyTest {
         assertTrue(row.completed)
     }
 
-    @Test fun nextPeriodRollsOverTheYear() {
+        @Test fun proratesMonthlyAllowancesForTheDestinationMonth(){
+        val rows=listOf(MonthlyCopy.SourceRow(
+            1, 10, "زهرا محمدی", 31, 5_541_850L, 0L,
+            maritalAllowance = 5_000_000L,
+            subjectNonrecurringBenefits = 52_000_000L
+        ))
+        val plan=MonthlyCopy.plan(
+            rows, workshopId = 10, workshopEmployees = mapOf(1L to "زهرا محمدی"),
+            options = MonthlyCopy.Options(), target = 1404 to 7
+        )
+        val row=plan.rows.first()
+        assertEquals(30,row.days)
+        assertEquals(5_000_000L,row.maritalAllowance)
+        assertEquals(52_000_000L,row.subjectNonrecurringBenefits)
+
+        val partial=MonthlyCopy.plan(
+            listOf(rows.first().copy(days=15)), workshopId = 10,
+            workshopEmployees = mapOf(1L to "زهرا محمدی"),
+            options = MonthlyCopy.Options(), target = 1404 to 1
+        ).rows.first()
+        assertEquals(15,partial.days)
+        assertEquals(2_419_355L,partial.maritalAllowance)
+        assertEquals(25_161_290L,partial.subjectNonrecurringBenefits)
+    }
+
+    @Test fun keepsDatesAndAllowancesWhenDestinationIsKnown(){
+        val plan=MonthlyCopy.plan(
+            listOf(MonthlyCopy.SourceRow(
+                1, 10, "زهرا محمدی", 29, 5_541_850L, 0L,
+                maritalAllowance = 1L, workStartDate = "1405/01/01",
+                workLeaveDate = ""
+            )), workshopId = 10, workshopEmployees = emptyMap(),
+            options = MonthlyCopy.Options(), target = 1405 to 12
+        )
+        val row=plan.rows.first()
+        assertEquals("1405/01/01",row.workStartDate)
+        assertEquals("",row.workLeaveDate)
+        assertEquals(5_000_000L,row.maritalAllowance)
+    }
+
+    @Test fun nextPeriodRollsOverTheYear(){
         assertEquals(1404 to 6, MonthlyCopy.nextPeriod(1404, 5))
         assertEquals(1405 to 1, MonthlyCopy.nextPeriod(1404, 12))
         assertThrows(IllegalArgumentException::class.java) { MonthlyCopy.nextPeriod(1404, 13) }

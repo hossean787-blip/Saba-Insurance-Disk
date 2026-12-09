@@ -50,7 +50,8 @@ internal object TaminDiskExport {
         val marital: Long,
         val nonSubject: Long,
         val hardship: Boolean,
-        val completed: Boolean
+        val completed: Boolean,
+        val subjectNonrecurring: Long = 0L
     )
 
     fun build(db: SQLiteDatabase, listId: Long): Result<DiskExport> {
@@ -78,7 +79,8 @@ internal object TaminDiskExport {
                 rows.map {
                     MonthlyInsuranceEntry(
                         it.days, it.dailyWage, it.benefits,
-                        it.seniorityDaily, it.marital, it.nonSubject, it.hardship
+                        it.seniorityDaily, it.marital, it.nonSubject, it.hardship,
+                        it.subjectNonrecurring
                     )
                 },
                 header.insuredRate, header.employerRate, header.unemploymentRate,
@@ -116,7 +118,8 @@ internal object TaminDiskExport {
             totalDays = Math.addExact(totalDays, row.days.toLong())
             totalDaily = Math.addExact(totalDaily, row.dailyWage)
             totalMonthly = Math.addExact(totalMonthly, monthlyWage)
-            totalBenefits = Math.addExact(totalBenefits, Math.addExact(row.benefits, row.marital))
+            totalBenefits = Math.addExact(totalBenefits,
+                Math.addExact(Math.addExact(row.benefits, row.marital), row.subjectNonrecurring))
             totalSubject = Math.addExact(totalSubject, subject)
             totalAll = Math.addExact(totalAll, total)
             totalSeniority = Math.addExact(totalSeniority, seniority)
@@ -285,7 +288,8 @@ internal object TaminDiskExport {
                 )
             }
             if (row.days < 0 || row.dailyWage < 0L || row.benefits < 0L ||
-                row.seniorityDaily < 0L || row.marital < 0L || row.nonSubject < 0L
+                row.seniorityDaily < 0L || row.marital < 0L || row.nonSubject < 0L ||
+                row.subjectNonrecurring < 0L
             ) {
                 outOfRange.add("$who: روز یا مبلغ منفی در ریزکارکرد ثبت شده است.")
             }
@@ -345,7 +349,8 @@ internal object TaminDiskExport {
             val entries = rows.map {
                 MonthlyInsuranceEntry(
                     it.days, it.dailyWage, it.benefits,
-                    it.seniorityDaily, it.marital, it.nonSubject, it.hardship
+                    it.seniorityDaily, it.marital, it.nonSubject, it.hardship,
+                    it.subjectNonrecurring
                 )
             }
             runCatching {
@@ -415,7 +420,7 @@ internal object TaminDiskExport {
         val seniority = Math.multiplyExact(row.days.toLong(), row.seniorityDaily)
         val subject = Math.addExact(
             Math.addExact(monthlyWage, seniority),
-            Math.addExact(row.benefits, row.marital)
+            Math.addExact(Math.addExact(row.benefits, row.marital), row.subjectNonrecurring)
         )
         val total = Math.addExact(subject, row.nonSubject)
         val insuredShare = if (lenient) 0L else MonthlyInsuranceRules.calculate(
@@ -423,7 +428,8 @@ internal object TaminDiskExport {
             listOf(
                 MonthlyInsuranceEntry(
                     row.days, row.dailyWage, row.benefits,
-                    row.seniorityDaily, row.marital, 0L, row.hardship
+                    row.seniorityDaily, row.marital, 0L, row.hardship,
+                    row.subjectNonrecurring
                 )
             ),
             header.insuredRate, header.employerRate, header.unemploymentRate
@@ -447,7 +453,10 @@ internal object TaminDiskExport {
             days = row.days,
             dailyWage = row.dailyWage,
             monthlyWage = monthlyWage,
-            monthlyBenefits = Math.addExact(row.benefits, Math.addExact(seniority, row.marital)),
+            monthlyBenefits = Math.addExact(
+                Math.addExact(row.benefits, Math.addExact(seniority, row.marital)),
+                row.subjectNonrecurring
+            ),
             subjectTotal = subject,
             totalPay = total,
             insuredShare = insuredShare,
@@ -502,7 +511,8 @@ internal object TaminDiskExport {
                       e.birth_cert_no,e.issue_city,e.birth_date,e.gender,e.nationality,
                       e.job_title,e.job_code,e.national_id,
                       i.days,i.daily_wage,i.benefits,i.seniority_daily,i.marital_allowance,
-                      i.non_subject_benefits,i.hardship_eligible,i.work_detail_completed
+                      i.non_subject_benefits,i.hardship_eligible,i.work_detail_completed,
+                      i.subject_nonrecurring_benefits
                FROM insurance_list_items i JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.personnel_no,e.id""",
             arrayOf(listId.toString())
@@ -532,7 +542,8 @@ internal object TaminDiskExport {
                         marital = c.getLong(17),
                         nonSubject = c.getLong(18),
                         hardship = c.getInt(19) == 1,
-                        completed = c.getInt(20) == 1
+                        completed = c.getInt(20) == 1,
+                        subjectNonrecurring = c.getLong(21)
                     )
                 )
             }

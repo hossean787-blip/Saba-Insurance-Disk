@@ -12,7 +12,8 @@ internal data class MonthlyInsuranceEntry(
     val days:Int,val dailyWage:Long,val benefits:Long,
     val seniorityDaily:Long=0L,val maritalAllowance:Long=0L,
     val nonSubjectBenefits:Long=0L,
-    val hardshipEligible:Boolean=false
+    val hardshipEligible:Boolean=false,
+    val subjectNonrecurring:Long=0L
 )
 internal data class MonthlyInsuranceTotals(
     val people:Int,
@@ -88,11 +89,14 @@ internal object MonthlyInsuranceRules {
             require(entry.days in 0..maxDays &&
                 entry.dailyWage>=0L && entry.benefits>=0L &&
                 entry.seniorityDaily>=0L && entry.maritalAllowance>=0L &&
-                entry.nonSubjectBenefits>=0L) {"ردیف $row: روز یا مبلغ نامعتبر است"}
+                entry.nonSubjectBenefits>=0L && entry.subjectNonrecurring>=0L) {
+                "ردیف $row: روز یا مبلغ نامعتبر است"
+            }
             val wage=Math.multiplyExact(entry.days.toLong(),entry.dailyWage)
             val senior=Math.multiplyExact(entry.days.toLong(),entry.seniorityDaily)
             val subject=Math.addExact(Math.addExact(wage,senior),
-                Math.addExact(entry.benefits,entry.maritalAllowance))
+                Math.addExact(Math.addExact(entry.benefits,entry.maritalAllowance),
+                    entry.subjectNonrecurring))
             if(entry.days==0 && subject>0L) {
                 throw IllegalArgumentException("ردیف $row: مزایای مشمول با کارکرد صفر نیازمند بررسی است")
             }
@@ -105,7 +109,8 @@ internal object MonthlyInsuranceRules {
             wages=Math.addExact(wages,wage)
             seniority=Math.addExact(seniority,senior)
             marital=Math.addExact(marital,entry.maritalAllowance)
-            benefits=Math.addExact(benefits,entry.benefits)
+            benefits=Math.addExact(benefits,
+                Math.addExact(entry.benefits,entry.subjectNonrecurring))
             nonSubject=Math.addExact(nonSubject,entry.nonSubjectBenefits)
             gross=Math.addExact(gross,subject)
             capped=Math.addExact(capped,basis)

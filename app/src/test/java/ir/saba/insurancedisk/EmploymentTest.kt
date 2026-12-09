@@ -87,7 +87,7 @@ class EmploymentTest {
         assertTrue(columns.containsAll(
             listOf("hire_date", "end_date", "bank_account", "active")
         ))
-        assertEquals(12, MainActivity.Store.VERSION)
+        assertEquals(13, MainActivity.Store.VERSION)
     }
 
     @Test fun copyLeavesInactiveEmployeesOutAndKeepsTheirHistory() {

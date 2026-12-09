@@ -46,14 +46,15 @@ internal object ExcelExport {
         val seniorityDaily: Long,
         val marital: Long,
         val nonSubject: Long,
-        val completed: Boolean
+        val completed: Boolean,
+        val subjectNonrecurring: Long = 0L
     ) {
         val name: String get() = "$firstName $lastName".trim().ifEmpty { fullName }
         val seniority: Long get() = Math.multiplyExact(days.toLong(), seniorityDaily)
         val monthlyWage: Long get() = Math.multiplyExact(days.toLong(), dailyWage)
         val subject: Long get() = Math.addExact(
             Math.addExact(monthlyWage, seniority),
-            Math.addExact(benefits, marital)
+            Math.addExact(Math.addExact(benefits, marital), subjectNonrecurring)
         )
         val total: Long get() = Math.addExact(subject, nonSubject)
     }
@@ -80,7 +81,8 @@ internal object ExcelExport {
         val headings = listOf(
             "ردیف", "شماره بیمه", "نام", "نام خانوادگی", "کد ملی",
             "روز کارکرد", "دستمزد روزانه", "مزایای ماهانه", "پایه سنوات روزانه",
-            "حق تأهل", "مزایای غیرمشمول", "جمع مشمول", "جمع کل پرداختی", "سهم بیمه‌شده"
+            "حق تأهل", "مزایای مشمول غیرمستمر", "مزایای غیرمشمول", "جمع مشمول",
+            "جمع کل پرداختی", "سهم بیمه‌شده"
         )
         table.add(emptyRowAt(headings.size))
         table.add(headings.map { text(it) })
@@ -90,6 +92,7 @@ internal object ExcelExport {
         var totalBenefits = 0L
         var totalSeniority = 0L
         var totalMarital = 0L
+        var totalNonrecurring = 0L
         var totalNonSubject = 0L
         var totalSubject = 0L
         var totalAll = 0L
@@ -101,7 +104,8 @@ internal object ExcelExport {
                     listOf(
                         MonthlyInsuranceEntry(
                             row.days, row.dailyWage, row.benefits,
-                            row.seniorityDaily, row.marital, 0L, false
+                            row.seniorityDaily, row.marital, 0L, false,
+                            row.subjectNonrecurring
                         )
                     ),
                     header.insuredRate, header.employerRate, header.unemploymentRate
@@ -119,6 +123,7 @@ internal object ExcelExport {
                     number(row.benefits),
                     number(row.seniorityDaily),
                     number(row.marital),
+                    number(row.subjectNonrecurring),
                     number(row.nonSubject),
                     number(row.subject),
                     number(row.total),
@@ -130,6 +135,7 @@ internal object ExcelExport {
             totalBenefits += row.benefits
             totalSeniority += row.seniority
             totalMarital += row.marital
+            totalNonrecurring += row.subjectNonrecurring
             totalNonSubject += row.nonSubject
             totalSubject += row.subject
             totalAll += row.total
@@ -140,7 +146,7 @@ internal object ExcelExport {
             listOf(
                 text("جمع کل"), text("${rows.size} نفر"), text(""), text(""), text(""),
                 number(totalDays), number(totalWage), number(totalBenefits), number(totalSeniority),
-                number(totalMarital), number(totalNonSubject), number(totalSubject),
+                number(totalMarital), number(totalNonrecurring), number(totalNonSubject), number(totalSubject),
                 number(totalAll), number(totalInsured)
             )
         )
@@ -231,7 +237,8 @@ internal object ExcelExport {
         db.rawQuery(
             """SELECT e.insurance_no,e.first_name,e.last_name,e.name,e.national_id,
                       i.days,i.daily_wage,i.benefits,i.seniority_daily,i.marital_allowance,
-                      i.non_subject_benefits,i.work_detail_completed
+                      i.non_subject_benefits,i.work_detail_completed,
+                      i.subject_nonrecurring_benefits
                FROM insurance_list_items i JOIN employees e ON e.id=i.employee_id
                WHERE i.list_id=? ORDER BY e.personnel_no,e.id""",
             arrayOf(listId.toString())
@@ -250,7 +257,8 @@ internal object ExcelExport {
                         seniorityDaily = c.getLong(8),
                         marital = c.getLong(9),
                         nonSubject = c.getLong(10),
-                        completed = c.getInt(11) == 1
+                        completed = c.getInt(11) == 1,
+                        subjectNonrecurring = c.getLong(12)
                     )
                 )
             }
