@@ -50,8 +50,8 @@ internal object WorkDetailRules {
         month in 1..6 -> 31
         month in 7..11 -> 30
         month==12 && year==null -> 30
-        month==12 && year in -61 until 3178 ->
-            if(isLeapJalaliYear(year!!)) 30 else 29
+        month==12 && year!=null && year in -61 until 3178 ->
+            if(isLeapJalaliYear(year)) 30 else 29
         month==12 -> 0
         else -> 0
     }
