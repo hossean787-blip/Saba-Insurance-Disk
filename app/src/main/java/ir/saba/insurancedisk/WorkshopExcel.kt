@@ -46,13 +46,18 @@ internal object WorkshopExcel {
             .replace(Regex("[\\s‌_()٪%*]+"), "").lowercase()
 
     fun parse(bytes: ByteArray): ParseReport {
-        val rows = Xlsx.read(bytes)
-        require(rows.isNotEmpty()) { "فایل اکسل خالی است." }
-        val headerIndex = rows.indexOfFirst { row ->
-            val keys = row.map(::headerKey)
-            keys.any { it.contains("کدکارگاه") } && keys.any { it.contains("نامکارگاه") }
+        val sheets = Xlsx.readAll(bytes)
+        val matchingSheet = sheets.firstNotNullOfOrNull { sheetRows ->
+            val index = sheetRows.indexOfFirst { row ->
+                val keys = row.map(::headerKey)
+                keys.any { it.contains("کدکارگاه") } && keys.any { it.contains("نامکارگاه") }
+            }
+            if (index >= 0) sheetRows to index else null
         }
-        require(headerIndex >= 0) { "عنوان ستون‌ها پیدا نشد؛ از فایل نمونه کارگاه‌ها استفاده کنید." }
+        require(matchingSheet != null) {
+            "سربرگ کارگاه‌ها در هیچ‌یک از برگه‌های فایل پیدا نشد. برگه‌ای که ستون‌های «کد کارگاه» و «نام کارگاه» را دارد بررسی کنید."
+        }
+        val (rows, headerIndex) = matchingSheet
         val headersInFile = rows[headerIndex].map(::headerKey)
         fun column(vararg aliases: String): Int =
             headersInFile.indexOfFirst { key -> aliases.any { key == headerKey(it) } }
