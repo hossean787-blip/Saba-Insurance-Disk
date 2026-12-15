@@ -9,8 +9,8 @@ android {
         applicationId = "ir.saba.insurancedisk"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.9.4"
+        versionCode = 21
+        versionName = "0.9.5"
     }
     signingConfigs {
         create("stable") {
