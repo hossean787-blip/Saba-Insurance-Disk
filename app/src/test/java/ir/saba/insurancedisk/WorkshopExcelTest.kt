@@ -64,7 +64,7 @@ class WorkshopExcelTest {
         )))
         assertEquals(1, report.rows.size)
         assertEquals(1, report.issues.size)
-        assertTrue(report.issues.single().contains("ردیف ۳"))
+        assertTrue(report.issues.single().contains("ردیف 3"))
     }
 
     @Test fun rejectsMissingRequiredHeaders() {
