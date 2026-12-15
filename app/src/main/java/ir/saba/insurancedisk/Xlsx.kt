@@ -17,14 +17,17 @@ import javax.xml.parsers.DocumentBuilderFactory
 internal object Xlsx {
     private const val MAX_ENTRY_BYTES = 40 * 1024 * 1024
 
-    fun read(bytes: ByteArray): List<List<String>> {
+    fun read(bytes: ByteArray): List<List<String>> = readAll(bytes).firstOrNull().orEmpty()
+
+    /** Reads every worksheet in workbook order by sheet number. */
+    fun readAll(bytes: ByteArray): List<List<List<String>>> {
         val entries = unzip(bytes)
-        val sheetName = entries.keys
+        val sheetNames = entries.keys
             .filter { it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }
-            .minByOrNull { it.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: Int.MAX_VALUE }
-            ?: throw IllegalArgumentException("برگه‌ای در فایل Excel پیدا نشد؛ فایل معتبر .xlsx انتخاب کنید.")
+            .sortedBy { it.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: Int.MAX_VALUE }
+        require(sheetNames.isNotEmpty()) { "برگه‌ای در فایل Excel پیدا نشد؛ فایل معتبر .xlsx انتخاب کنید." }
         val shared = entries["xl/sharedStrings.xml"]?.let { strings(it) } ?: emptyList()
-        return sheet(entries[sheetName] ?: error(""), shared, sheetName)
+        return sheetNames.map { name -> sheet(entries[name] ?: error(""), shared, name) }
     }
 
     private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
