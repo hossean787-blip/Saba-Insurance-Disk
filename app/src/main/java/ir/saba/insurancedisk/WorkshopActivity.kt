@@ -247,21 +247,27 @@ class WorkshopActivity : Activity() {
 
     private fun save() {
         if(!editing) { toast("ابتدا جدید یا ویرایش را انتخاب کنید");return }
-        val values=listOf(code,contract,name,employer,address,rate).map { it.text.toString().trim() }
+        val raw=listOf(code,contract,name,employer,address,rate).map { it.text.toString().trim() }
+        val values=raw.toMutableList()
+        values[0]=EmployeeRules.normalizeDigits(values[0])
+        values[1]=EmployeeRules.normalizeDigits(values[1])
+        values[5]=EmployeeRules.normalizeDigits(values[5]).replace(',', '.')
         val percent=if(values[5].isBlank()) 0.0 else values[5].toDoubleOrNull()
-        if(!values[0].matches(Regex("[0-9]+")) ||
+        if(!values[0].matches(Regex("[0-9]{1,10}")) ||
             (values[1].isNotEmpty() && !values[1].matches(Regex("[0-9]{1,3}"))) ||
             values[2].isBlank() || values[3].isBlank() || values[4].isBlank() ||
             percent==null || !percent.isFinite() || percent<0 || percent>100) {
-            toast("کد کارگاه، نام‌ها و آدرس را تکمیل کنید؛ مقدار ردیف و نرخ را بررسی کنید")
+            toast("کد کارگاه باید ۱ تا ۱۰ رقم باشد؛ نام‌ها، آدرس، ردیف پیمان و نرخ را بررسی کنید")
             return
         }
-        val row=values[1].ifBlank { "000" }
+        val row=values[1].ifBlank { "000" }.padStart(3,'0')
+        val normalizedRow=row.trimStart('0').ifEmpty { "0" }
         val duplicate=store.readableDatabase.rawQuery(
-            "SELECT id FROM workshops WHERE code=? AND contract_row=? AND id<>?",
-            arrayOf(values[0],row,(selectedId ?: -1L).toString())
+            """SELECT id FROM workshops WHERE code=? AND
+               ltrim(contract_row,'0')=? AND id<>?""",
+            arrayOf(values[0],normalizedRow,(selectedId ?: -1L).toString())
         ).use { it.moveToFirst() }
-        if(duplicate) { toast("این کد کارگاه و ردیف قبلاً ثبت شده است");return }
+        if(duplicate) { toast("این کد کارگاه و ردیف پیمان قبلاً ثبت شده است");return }
         val data=ContentValues().apply {
             put("code",values[0]);put("contract_row",row)
             put("name",values[2]);put("employer",values[3])
@@ -269,26 +275,31 @@ class WorkshopActivity : Activity() {
         }
         try {
             val database=store.writableDatabase
-            val matchedEmployer=database.rawQuery(
-                "SELECT id FROM employers WHERE name=? LIMIT 1",arrayOf(values[3])
-            ).use { c -> if(c.moveToFirst())c.getLong(0) else null }
-            val linkedEmployer=matchedEmployer ?: database.insertOrThrow(
-                "employers",null,ContentValues().apply {
-                    put("name",values[3]);put("created_at",System.currentTimeMillis())
+            database.beginTransaction()
+            try {
+                val matchedEmployer=database.rawQuery(
+                    "SELECT id FROM employers WHERE name=? LIMIT 1",arrayOf(values[3])
+                ).use { c -> if(c.moveToFirst())c.getLong(0) else null }
+                val linkedEmployer=matchedEmployer ?: database.insertOrThrow(
+                    "employers",null,ContentValues().apply {
+                        put("name",values[3]);put("created_at",System.currentTimeMillis())
+                    }
+                )
+                data.put("employer_id",linkedEmployer)
+                val id=selectedId
+                val savedId=if(id==null) database.insertOrThrow("workshops",null,data)
+                else {
+                    val changed=database.update("workshops",data,"id=?",arrayOf(id.toString()))
+                    check(changed==1) { "کارگاه انتخاب‌شده دیگر وجود ندارد؛ فهرست را تازه‌سازی کنید." }
+                    id
                 }
-            )
-            data.put("employer_id",linkedEmployer)
-            val id=selectedId
-            val savedId=if(id==null) database.insertOrThrow("workshops",null,data)
-            else {
-                database.update("workshops",data,"id=?",arrayOf(id.toString()))
-                id
-            }
-            AuditLog.write(database,if(id==null)"create" else "update","workshops",savedId,
-                "کارگاه ${values[2]} (${values[0]})")
+                AuditLog.write(database,if(id==null)"create" else "update","workshops",savedId,
+                    "کارگاه ${values[2]} (${values[0]})")
+                database.setTransactionSuccessful()
+            } finally { database.endTransaction() }
             toast("اطلاعات کارگاه ذخیره شد")
             render()
-        } catch(e:Exception) { toast("خطا در ذخیره اطلاعات") }
+        } catch(e:Exception) { toast("ذخیره کارگاه انجام نشد: ${e.message ?: "خطای نامشخص"}") }
     }
 
     private fun pickWorkshopExcel() {
@@ -399,10 +410,20 @@ class WorkshopActivity : Activity() {
         AlertDialog.Builder(this).setTitle("حذف کارگاه")
             .setMessage("کارگاه انتخاب‌شده حذف شود؟")
             .setPositiveButton("حذف") { _,_->
-                store.writableDatabase.delete("workshops","id=?",arrayOf(id.toString()))
-                AuditLog.write(store.writableDatabase,"delete","workshops",id,
-                    "کارگاه حذف شد")
-                render()
+                val database=store.writableDatabase
+                val deleted=database.delete("workshops","id=?",arrayOf(id.toString()))
+                if(deleted==1) {
+                    AuditLog.write(database,"delete","workshops",id,"کارگاه حذف شد")
+                    selectedId=null
+                    employerId=null
+                    render()
+                    toast("کارگاه حذف شد")
+                } else {
+                    selectedId=null
+                    employerId=null
+                    toast("کارگاه پیدا نشد؛ فهرست را دوباره بررسی کنید")
+                    render()
+                }
             }.setNegativeButton("انصراف",null).show()
     }
 
