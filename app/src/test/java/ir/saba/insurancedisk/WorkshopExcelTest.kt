@@ -43,6 +43,22 @@ class WorkshopExcelTest {
         assertTrue(bytes.isNotEmpty())
     }
 
+
+    @Test fun findsWorkshopHeadersWhenGuideSheetIsFirst() {
+        val bytes = XlsxWriter.write(listOf(
+            XlsxWriter.Sheet("راهنما", listOf(listOf(XlsxWriter.Cell.Text("راهنمای ورود")))),
+            XlsxWriter.Sheet("کارگاه‌ها", listOf(
+                headers.map { XlsxWriter.Cell.Text(it) },
+                listOf("900429388", "057", "تراز پیمایش طرح", "علیرضا همتی هزاره", "اراک کوی رضوی", "")
+                    .map { XlsxWriter.Cell.Text(it) }
+            ))
+        ))
+        val report = WorkshopExcel.parse(bytes)
+        assertEquals(1, report.rows.size)
+        assertEquals("900429388", report.rows.single().code)
+        assertEquals("057", report.rows.single().contractRow)
+    }
+
     @Test fun parsesPersianDigitsAndOptionalFields() {
         val report = WorkshopExcel.parse(workbook(listOf(
             headers,
