@@ -1,12 +1,34 @@
 package ir.saba.insurancedisk
 
+import android.database.sqlite.SQLiteDatabase
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class WorkshopExcelTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private var store: MainActivity.Store? = null
+
     private val headers = listOf(
         "کد کارگاه", "ردیف پیمان", "نام کارگاه", "نام کارفرما", "آدرس کارگاه", "نرخ حق بیمه (%)"
     )
+
+    @Before fun cleanBefore() {
+        context.deleteDatabase("insurance.db")
+    }
+
+    @After fun cleanAfter() {
+        store?.close()
+        store = null
+        context.deleteDatabase("insurance.db")
+    }
 
     private fun workbook(rows: List<List<String>>): ByteArray =
         XlsxWriter.write(listOf(
@@ -15,7 +37,7 @@ class WorkshopExcelTest {
             })
         ))
 
-    @Test fun templateContainsRequiredColumnsAndGuideSheet() {
+    @Test fun templateContainsRequiredColumns() {
         val bytes = WorkshopExcel.template()
         assertEquals(headers, Xlsx.read(bytes).first())
         assertTrue(bytes.isNotEmpty())
@@ -55,4 +77,30 @@ class WorkshopExcelTest {
         assertNotNull(error)
         assertTrue(error!!.message!!.contains("ستون‌های الزامی"))
     }
+
+    @Test fun importCreatesEmployerAutomaticallyAndSkipsDuplicates() {
+        store = MainActivity.Store(context)
+        val db = store!!.writableDatabase
+        val rows = listOf(
+            WorkshopExcel.WorkshopRow(2, "123456", "001", "کارگاه اول", "شرکت نمونه", "اراک", 25.0),
+            WorkshopExcel.WorkshopRow(3, "123456", "1", "کارگاه تکراری", "شرکت نمونه", "اراک", 25.0)
+        )
+        val report = WorkshopExcel.apply(db, rows)
+
+        assertEquals(1, report.inserted)
+        assertEquals(1, report.duplicates)
+        assertEquals(1, count(db, "workshops"))
+        assertEquals(1, count(db, "employers"))
+        val linked = db.rawQuery(
+            """SELECT COUNT(*) FROM workshops w JOIN employers e ON e.id=w.employer_id
+               WHERE e.name='شرکت نمونه' AND w.employer='شرکت نمونه'""", null
+        ).use { it.moveToFirst(); it.getInt(0) }
+        assertEquals(1, linked)
+    }
+
+    private fun count(db: SQLiteDatabase, table: String): Int =
+        db.rawQuery("SELECT COUNT(*) FROM $table", null).use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
 }
