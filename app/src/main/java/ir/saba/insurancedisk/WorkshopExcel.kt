@@ -2,6 +2,7 @@ package ir.saba.insurancedisk
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import java.text.Normalizer
 
 /** Excel template and transactional bulk import for workshops. */
 internal object WorkshopExcel {
@@ -41,9 +42,22 @@ internal object WorkshopExcel {
 
     private fun digits(value: String): String = EmployeeRules.normalizeDigits(value).trim()
 
-    private fun headerKey(value: String): String =
-        value.trim().replace("ي", "ی").replace("ك", "ک")
-            .replace(Regex("[\\s‌_()٪%*]+"), "").lowercase()
+    /**
+     * Normalize headings copied from Excel/Google Sheets and Persian keyboards.
+     * Visually identical headings may contain BOM, zero-width characters,
+     * Arabic Yeh/Kaf, diacritics or non-breaking spaces.
+     */
+    private fun headerKey(value: String): String {
+        val normalized = Normalizer.normalize(value, Normalizer.Form.NFKC)
+            .replace('ي', 'ی')
+            .replace('ك', 'ک')
+            .replace('ۀ', 'ه')
+            .replace('ة', 'ه')
+            .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\uFEFF]"), "")
+        return normalized.lowercase()
+            .replace(Regex("[\\s\\u00A0_()\\[\\]{}٪%*#:/\\\\.،,؛;\\-]+"), "")
+    }
 
     fun parse(bytes: ByteArray): ParseReport {
         val sheets = Xlsx.readAll(bytes)
