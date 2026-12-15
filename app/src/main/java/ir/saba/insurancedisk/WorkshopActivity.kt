@@ -13,6 +13,10 @@ import android.view.View
 import android.widget.*
 
 class WorkshopActivity : Activity() {
+    private companion object {
+        const val PICK_WORKSHOP_EXCEL = 201
+        const val SAVE_WORKSHOP_TEMPLATE = 202
+    }
     private lateinit var store: MainActivity.Store
     private lateinit var root: LinearLayout
     private lateinit var code: EditText
@@ -103,7 +107,7 @@ class WorkshopActivity : Activity() {
         return field(right,firstTitle,numeric=firstNumeric) to field(left,secondTitle,numeric=secondNumeric)
     }
 
-    private fun render(search:String="") {
+    private fun render() {
         root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL
             setPadding(dp(15),dp(16),dp(15),dp(22))
@@ -133,21 +137,10 @@ class WorkshopActivity : Activity() {
             Triple("خروج","⌂",{ finish() })
         ))
 
-        val searchBox=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL; layoutDirection=View.LAYOUT_DIRECTION_RTL
-            gravity=Gravity.CENTER_VERTICAL
-            background=shape(Color.WHITE,14,SuraUi.line)
-            setPadding(dp(12),dp(5),dp(12),dp(5))
-        }
-        val searchInput=EditText(this).apply {
-            hint="جست‌وجوی کد، ردیف، نام کارگاه یا کارفرما"
-            setSingleLine(true); textSize=13f; setTextColor(ink)
-            setText(search); setSelection(search.length)
-        }
-        searchBox.addView(searchInput,LinearLayout.LayoutParams(0,dp(49),1f))
-        searchBox.addView(button(if(SuraUi.isCompact(this)) "" else "جست‌وجو","⌕",blue) { render(searchInput.text.toString().trim()) }.apply { contentDescription="جست‌وجوی کارگاه‌ها" },
-            LinearLayout.LayoutParams(dp(if(SuraUi.isCompact(this)) 54 else 110),dp(48)))
-        root.addView(searchBox,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12);bottomMargin=dp(18) })
+        addButtonRow(listOf(
+            Triple("ورود از اکسل","⇧",{ pickWorkshopExcel() }),
+            Triple("نمونه اکسل","⇩",{ saveWorkshopTemplate() })
+        ))
 
         root.addView(label("فهرست کارگاه‌ها",17f,blue).apply {
             setTypeface(null,Typeface.BOLD); setPadding(0,0,0,dp(9))
@@ -186,11 +179,10 @@ class WorkshopActivity : Activity() {
             table.addView(row,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(2) })
         }
         tableRow(listOf("کد کارگاه","ردیف پیمان","نام کارگاه","نام کارفرما"),true)
-        val arg="%$search%"
         var count=0
         store.readableDatabase.rawQuery(
-            "SELECT id,code,contract_row,name,employer FROM workshops WHERE code LIKE ? OR contract_row LIKE ? OR name LIKE ? OR employer LIKE ? ORDER BY id DESC",
-            arrayOf(arg,arg,arg,arg)
+            "SELECT id,code,contract_row,name,employer FROM workshops ORDER BY id DESC",
+            null
         ).use { cursor ->
             while(cursor.moveToNext()) {
                 val id=cursor.getLong(0)
@@ -219,16 +211,6 @@ class WorkshopActivity : Activity() {
         name=names.first; employer=names.second
         address=field(root,"آدرس کارگاه")
         rate=field(root,"نرخ حق بیمه (%)",decimal=true,numeric=true)
-        val employerActions=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            layoutDirection=View.LAYOUT_DIRECTION_RTL
-        }
-        employerActions.addView(button("انتخاب کارفرما","♟",blue){ pickEmployer() },
-            LinearLayout.LayoutParams(0,dp(48),1f).apply{setMargins(dp(3),0,dp(3),dp(6))})
-        employerActions.addView(button("مدیریت کارفرماها","⚙",blue){
-            startActivity(android.content.Intent(this,EmployerActivity::class.java))
-        },LinearLayout.LayoutParams(0,dp(48),1f).apply{setMargins(dp(3),0,dp(3),dp(6))})
-        root.addView(employerActions)
     }
 
     private fun enable(value:Boolean) {
@@ -309,23 +291,99 @@ class WorkshopActivity : Activity() {
         } catch(e:Exception) { toast("خطا در ذخیره اطلاعات") }
     }
 
-    private fun pickEmployer() {
-        val employers=mutableListOf<Pair<Long,String>>()
-        store.readableDatabase.rawQuery("SELECT id,name FROM employers ORDER BY name",null).use { c ->
-            while(c.moveToNext())employers.add(c.getLong(0) to (c.getString(1) ?: ""))
+    private fun pickWorkshopExcel() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         }
-        if(employers.isEmpty()) {
-            toast("هنوز کارفرمایی ثبت نشده است؛ از «مدیریت کارفرماها» اضافه کنید")
-            return
+        startActivityForResult(intent, PICK_WORKSHOP_EXCEL)
+    }
+
+    private fun saveWorkshopTemplate() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            putExtra(android.content.Intent.EXTRA_TITLE, "نمونه_ورود_کارگاه‌ها.xlsx")
         }
-        AlertDialog.Builder(this)
-            .setTitle("انتخاب کارفرما")
-            .setItems(employers.map{it.second}.toTypedArray()) { _,which ->
-                employerId=employers[which].first
-                employer.setText(employers[which].second)
+        startActivityForResult(intent, SAVE_WORKSHOP_TEMPLATE)
+    }
+
+    @Deprecated("Activity result API kept for minSdk compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            SAVE_WORKSHOP_TEMPLATE -> {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { it.write(WorkshopExcel.template()) }
+                        ?: error("فایل خروجی ایجاد نشد.")
+                }.onSuccess {
+                    toast("نمونه اکسل کارگاه‌ها ذخیره شد")
+                }.onFailure {
+                    toast("ذخیره نمونه اکسل ناموفق بود: ${it.message}")
+                }
             }
-            .setNegativeButton("انصراف",null)
-            .show()
+            PICK_WORKSHOP_EXCEL -> {
+                Thread {
+                    val result = runCatching {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("فایل انتخاب‌شده قابل خواندن نیست.")
+                        WorkshopExcel.parse(bytes)
+                    }
+                    runOnUiThread {
+                        result.fold({ report ->
+                            if (report.rows.isEmpty()) {
+                                val detail = report.issues.take(10).joinToString("\n")
+                                AlertDialog.Builder(this)
+                                    .setTitle("کارگاه معتبری پیدا نشد")
+                                    .setMessage(if (detail.isBlank()) "ردیف داده‌ای در فایل وجود ندارد." else detail)
+                                    .setPositiveButton("بستن", null).show()
+                                return@fold
+                            }
+                            val message = buildString {
+                                append("کارگاه‌های معتبر: ${report.rows.size}\n")
+                                append("ردیف‌های خالی: ${report.emptyRows}\n")
+                                append("ردیف‌های دارای خطا: ${report.issues.size}")
+                                if (report.issues.isNotEmpty()) {
+                                    append("\n\n")
+                                    append(report.issues.take(8).joinToString("\n"))
+                                    if (report.issues.size > 8) append("\n… و ${report.issues.size - 8} خطای دیگر")
+                                }
+                                append("\n\nردیف‌های معتبر ثبت شوند؟ موارد تکراری ثبت نخواهند شد.")
+                            }
+                            AlertDialog.Builder(this)
+                                .setTitle("پیش‌نمایش ورود کارگاه‌ها")
+                                .setMessage(message)
+                                .setPositiveButton("ثبت کارگاه‌ها") { _, _ ->
+                                    Thread {
+                                        val imported = runCatching {
+                                            WorkshopExcel.apply(store.writableDatabase, report.rows)
+                                        }
+                                        runOnUiThread {
+                                            imported.fold({ summary ->
+                                                selectedId = null
+                                                employerId = null
+                                                render()
+                                                toast("ورود انجام شد؛ ثبت‌شده: ${summary.inserted}، تکراری: ${summary.duplicates}، خطادار: ${report.issues.size}")
+                                            }, { error ->
+                                                toast("ثبت کارگاه‌ها ناموفق بود: ${error.message}")
+                                            })
+                                        }
+                                    }.start()
+                                }
+                                .setNegativeButton("انصراف", null)
+                                .show()
+                        }, { error ->
+                            AlertDialog.Builder(this)
+                                .setTitle("خواندن فایل ناموفق بود")
+                                .setMessage(error.message ?: "فایل اکسل معتبر نیست.")
+                                .setPositiveButton("بستن", null).show()
+                        })
+                    }
+                }.start()
+            }
+        }
     }
 
     private fun deleteSelected() {

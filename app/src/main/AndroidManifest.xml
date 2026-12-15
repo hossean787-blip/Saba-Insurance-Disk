@@ -13,7 +13,6 @@
         <activity android:name=".BulkActivity" android:exported="false" />
         <activity android:name=".AuditActivity" android:exported="false" />
         <activity android:name=".RulesActivity" android:exported="false" />
-        <activity android:name=".EmployerActivity" android:exported="false" />
         <activity android:name=".ExcelImportActivity" android:exported="false" />
         <activity android:name=".InsurancePreviewActivity" android:exported="false" />
         <activity android:name=".InsuranceReportActivity" android:exported="false" />
